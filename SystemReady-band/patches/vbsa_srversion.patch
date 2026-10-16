@@ -1,0 +1,12 @@
+diff --git a/apps/uefi/vbsa_main.c b/apps/uefi/vbsa_main.c
+index e9fffa8..498c49c 100644
+--- a/apps/uefi/vbsa_main.c
++++ b/apps/uefi/vbsa_main.c
+@@ -150,6 +150,7 @@ execute_tests()
+         goto exit_acs;
+     }
+ 
++    val_print(INFO, "\n\n SystemReady band ACS v3.1.1", 0);
+     val_print(INFO, "\n\n VBSA Architecture Compliance Suite");
+     val_print(INFO, "\n        Version %d.", VBSA_ACS_MAJOR_VER);
+     val_print(INFO, "%d.", VBSA_ACS_MINOR_VER);

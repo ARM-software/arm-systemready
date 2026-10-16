@@ -84,6 +84,8 @@ do_build ()
     chmod +x root_fs_overlay/usr/bin/read_write_check_blk_devices.py
     cp  $TOP_DIR/ramdisk/bsa.sh root_fs_overlay/usr/bin/
     chmod +x root_fs_overlay/usr/bin/bsa.sh
+    cp  $TOP_DIR/ramdisk/vbsa.sh root_fs_overlay/usr/bin/
+    chmod +x root_fs_overlay/usr/bin/vbsa.sh
     cp  $TOP_DIR/ramdisk/sbsa.sh root_fs_overlay/usr/bin/
     chmod +x root_fs_overlay/usr/bin/sbsa.sh
     cp  $TOP_DIR/ramdisk/fwts.sh root_fs_overlay/usr/bin/
