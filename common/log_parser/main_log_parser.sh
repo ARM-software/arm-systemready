@@ -183,6 +183,7 @@ SCMI_PROCESSED=0
 SBMR_PROCESSED=0
 SBMR_IB_PROCESSED=0
 SBMR_OOB_PROCESSED=0
+VBSA_PROCESSED=0
 
 ################################################################################
 # BSA PARSING
@@ -811,6 +812,56 @@ if [ $YOCTO_FLAG_PRESENT -eq 0 ]; then
 fi
 
 ################################################################################
+# VBSA PARSING
+################################################################################
+VBSA_LOG="$LOGS_PATH/uefi/VbsaResults.log"
+VBSA_KERNEL_LOG="$LOGS_PATH/linux_acs/vbsa_acs_app/VbsaResultsKernel.log"
+if [ ! -f "$VBSA_KERNEL_LOG" ]; then
+    VBSA_KERNEL_LOG="$LOGS_PATH/linux/VbsaResultsKernel.log"
+fi
+VBSA_JSON="$JSONS_DIR/vbsa.json"
+VBSA_LOGS=()
+# Do not reuse VBSA reports from an earlier run if its logs are now absent or invalid.
+rm -f "$VBSA_JSON" "$HTMLS_DIR/vbsa_detailed.html" "$HTMLS_DIR/vbsa_summary.html"
+
+if [ $YOCTO_FLAG_PRESENT -eq 0 ]; then
+    if check_file "$VBSA_LOG" "M"; then
+        VBSA_LOGS+=("$VBSA_LOG")
+    fi
+    if check_file "$VBSA_KERNEL_LOG" "M"; then
+        VBSA_LOGS+=("$VBSA_KERNEL_LOG")
+    fi
+else
+    if check_file "$VBSA_LOG"; then
+        VBSA_LOGS+=("$VBSA_LOG")
+    fi
+    if check_file "$VBSA_KERNEL_LOG"; then
+        VBSA_LOGS+=("$VBSA_KERNEL_LOG")
+    fi
+fi
+
+if [ ${#VBSA_LOGS[@]} -eq 2 ]; then
+    if ! python3 "$SCRIPTS_PATH/bsa/logs_to_json.py" --strict "${VBSA_LOGS[@]}" "$VBSA_JSON"; then
+        echo -e "${RED}ERROR: VBSA logs parsing to json failed.${NC}"
+    elif ! apply_waivers "VBSA" "$VBSA_JSON"; then
+        echo -e "${RED}ERROR: VBSA waiver application failed.${NC}"
+    elif ! python3 "$SCRIPTS_PATH/bsa/json_to_html.py" "$VBSA_JSON" "$HTMLS_DIR/vbsa_detailed.html" "$HTMLS_DIR/vbsa_summary.html"; then
+        echo -e "${RED}ERROR: VBSA json to HTML conversion failed.${NC}"
+    else
+        VBSA_PROCESSED=1
+    fi
+    if [ "$VBSA_PROCESSED" -eq 0 ]; then
+        rm -f "$VBSA_JSON" "$HTMLS_DIR/vbsa_detailed.html" "$HTMLS_DIR/vbsa_summary.html"
+    fi
+elif [ ${#VBSA_LOGS[@]} -eq 1 ]; then
+    if [ $YOCTO_FLAG_PRESENT -eq 0 ]; then
+        echo -e "${RED}ERROR: VBSA coverage is incomplete; both UEFI and Linux result logs are required.${NC}"
+    else
+        echo -e "${YELLOW}WARNING: VBSA coverage is incomplete; both UEFI and Linux result logs are required.${NC}"
+    fi
+fi
+
+################################################################################
 # UEFI version
 ################################################################################
 UEFI_VERSION_LOG="$LOGS_PATH/uefi_dump/uefi_version.log"
@@ -932,6 +983,13 @@ if [ $OS_TESTS_PROCESSED -eq 1 ] && [ ${#OS_JSONS[@]} -gt 0 ]; then
     JSON_FILES+=("${OS_JSONS[@]}")
 else
     print_missing_json "os-tests"
+fi
+
+# VBSA
+if [ $VBSA_PROCESSED -eq 1 ] && [ -f "$VBSA_JSON" ]; then
+    JSON_FILES+=("$VBSA_JSON")
+else
+    print_missing_json "vbsa.json"
 fi
 
 if [ ${#JSON_FILES[@]} -gt 0 ]; then
@@ -1056,6 +1114,13 @@ else
     GENERATE_ACS_SUMMARY_CMD+=" \"\""
 fi
 
+# 16) VBSA
+if [ $VBSA_PROCESSED -eq 1 ]; then
+    GENERATE_ACS_SUMMARY_CMD+=" \"$HTMLS_DIR/vbsa_summary.html\""
+else
+    GENERATE_ACS_SUMMARY_CMD+=" \"\""
+fi
+
 # Then the final argument is the summary HTML
 GENERATE_ACS_SUMMARY_CMD+=" \"$ACS_SUMMARY_HTML\""
 
@@ -1171,6 +1236,11 @@ if [ $print_path -eq 1 ]; then
     echo "PFDI Detailed Summary     : $HTMLS_DIR/pfdi_detailed.html"
     echo "PFDI Summary              : $HTMLS_DIR/pfdi_summary.html"
     echo ""
+    fi
+    if [ $VBSA_PROCESSED -eq 1 ]; then
+        echo "VBSA JSON                 : $VBSA_JSON"
+        echo "VBSA Detailed Summary     : $HTMLS_DIR/vbsa_detailed.html"
+        echo "VBSA Summary              : $HTMLS_DIR/vbsa_summary.html"
     fi
 fi
 

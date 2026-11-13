@@ -353,7 +353,75 @@ def merge_matching_subtests(existing_subtests, override_subtests):
             existing_by_key[key].clear()
             existing_by_key[key].update(override)
 
-def main(input_files, output_file):
+def validate_log_summary(lines, summary, input_file):
+    """Require the complete native footer and reconcile its rule counters."""
+    fields = {
+        "Total Rules Run": "Total Rules Run",
+        "Passed": "Passed",
+        "Passed (*Partial)": "Passed (Partial)",
+        "Warnings": "Warnings",
+        "Skipped": "Skipped",
+        "Failed": "Failed",
+        "PAL Not Supported": "PAL Not Supported",
+        "Test Not Implemented": "Not Implemented",
+    }
+    counters = {}
+    in_summary = False
+    summary_closed = False
+    for raw_line in lines:
+        line = " ".join(normalize_log_line(raw_line).split())
+        if re.fullmatch(r'-+ ACS Summary -+', line):
+            if in_summary:
+                raise ValueError(f"{input_file}: duplicate ACS summary")
+            in_summary = True
+            continue
+        if not in_summary:
+            continue
+        # val_print_acs_test_status_summary() ends with this full separator.
+        # Seeing the last counter alone does not prove the footer completed.
+        if line == "---------------------------------":
+            if counters.keys() != fields.keys():
+                raise ValueError(f"{input_file}: incomplete ACS summary")
+            summary_closed = True
+            continue
+        key, separator, value = line.partition(":")
+        key = key.strip()
+        if separator and key in fields:
+            if key in counters or not value.strip().isdigit():
+                raise ValueError(f"{input_file}: invalid or duplicate {key} counter")
+            counters[key] = int(value.strip())
+    if not in_summary:
+        raise ValueError(f"{input_file}: missing ACS summary")
+    if not summary_closed or counters.keys() != fields.keys():
+        raise ValueError(f"{input_file}: incomplete ACS summary")
+    for native_key, json_key in fields.items():
+        if counters[native_key] != summary[json_key]:
+            raise ValueError(
+                f"{input_file}: {native_key} counter is {counters[native_key]}, "
+                f"but parsed rules contain {summary[json_key]}"
+            )
+
+
+def main(input_files, output_file, *, strict=False):
+    # VBSA opts into rejecting incomplete logs. Existing BSA/SBSA callers retain
+    # their established parsing behavior.
+    def checked_status(status_text):
+        if strict:
+            status_text = " ".join(status_text.split())
+            if status_text.upper() not in {
+                "PASSED", "PASSED(*PARTIAL)", "PASSED (*PARTIAL)",
+                "PASSED(PARTIAL)", "PASSED (PARTIAL)", "PASSED*(PARTIAL)",
+                "FAILED", "FAILED(WITH WAIVER)", "FAILED (WITH WAIVER)",
+                "SKIPPED", "WARNING", "WARN", "PAL NOT SUPPORTED",
+                "TEST NOT IMPLEMENTED", "NOT TESTED (PAL NOT SUPPORTED)",
+                "NOT TESTED (TEST NOT IMPLEMENTED)",
+            }:
+                raise ValueError(f"{input_file}: unsupported rule result {status_text!r}")
+        formatted_result, summary_category = classify_status(status_text)
+        if strict and summary_category is None:
+            raise ValueError(f"{input_file}: unclassified rule result {status_text!r}")
+        return formatted_result, summary_category
+
     # Per-suite list of testcases
     testcases_per_suite = defaultdict(list)
     # Per-suite summary
@@ -362,6 +430,7 @@ def main(input_files, output_file):
     total_summary = init_summary()
 
     for input_file in input_files:
+        previous_summary = dict(total_summary)
         # Parsing state is file-local. Completed testcases are accumulated
         # across files, but an unfinished rule/marker/suite must not leak into
         # the next log.
@@ -437,11 +506,25 @@ def main(input_files, output_file):
                     # The marker names the parent rule. Children that follow
                     # should be attached under this open parent frame.
                     frame_idx = find_frame_from_top(rule_stack, marker_rule_id)
+                    if strict and (frame_idx is None or frame_idx != len(rule_stack) - 1
+                                   or any(marker is rule_stack[frame_idx] for marker in marker_stack)):
+                        raise ValueError(f"{input_file}: invalid nested-rule start marker")
                     if frame_idx is not None:
                         marker_stack.append(rule_stack[frame_idx])
                 else:
                     # End marker closes the current parent scope, but does not
                     # complete the parent rule. The following Result line does.
+                    # A child's Result may precede the End marker on this line.
+                    joined_child_result = (
+                        marker_stack and rule_stack
+                        and rule_stack[-1].get("parent") is marker_stack[-1]
+                        and RESULT_RE.search(line[:referenced_rules_marker.start()])
+                    )
+                    if strict and (not marker_stack or not rule_stack
+                                   or marker_stack[-1].get("rule_id") != marker_rule_id
+                                   or (rule_stack[-1] is not marker_stack[-1]
+                                       and not joined_child_result)):
+                        raise ValueError(f"{input_file}: incomplete nested rule or unmatched end marker")
                     for marker_idx in range(len(marker_stack) - 1, -1, -1):
                         if marker_stack[marker_idx].get("rule_id") == marker_rule_id:
                             marker_stack.pop(marker_idx)
@@ -464,6 +547,8 @@ def main(input_files, output_file):
                     desc = desc[:inline_result.start()].strip()
 
                 parent = marker_stack[-1] if marker_stack else None
+                if strict and rule_stack and rule_stack[-1] is not parent:
+                    raise ValueError(f"{input_file}: new rule starts before the previous rule completes")
                 if parent is None and rule_stack:
                     # A new top-level rule should only appear after the previous
                     # top-level result. If a malformed log leaves frames open,
@@ -475,7 +560,7 @@ def main(input_files, output_file):
                     suite, rule_id, test_index, desc, parent, current_source
                 )
                 if inline_result:
-                    formatted_result, summary_category = classify_status(status_text)
+                    formatted_result, summary_category = checked_status(status_text)
                     complete_rule_frame(
                         frame,
                         formatted_result,
@@ -494,15 +579,19 @@ def main(input_files, output_file):
             if result_match:
                 status_text = extract_status_text(result_match.group(1))
                 if not rule_stack:
+                    if strict:
+                        raise ValueError(f"{input_file}: result has no open rule")
                     continue
 
+                if strict and any(marker is rule_stack[-1] for marker in marker_stack):
+                    raise ValueError(f"{input_file}: rule completes before its nested-rule end marker")
                 frame = rule_stack.pop()
                 # A diagnostic and its final Result can share a physical line.
                 joined_reason = extract_reason_line(line[:result_match.start()].strip())
                 if joined_reason:
                     frame.setdefault("reason_lines", []).append(joined_reason)
                 remove_marker_frame(marker_stack, frame)
-                formatted_result, summary_category = classify_status(status_text)
+                formatted_result, summary_category = checked_status(status_text)
                 complete_rule_frame(
                     frame,
                     formatted_result,
@@ -539,6 +628,8 @@ def main(input_files, output_file):
                 test_index = index_tok if index_tok != "" else "-"
 
                 parent = marker_stack[-1] if marker_stack else None
+                if strict and rule_stack and rule_stack[-1] is not parent:
+                    raise ValueError(f"{input_file}: new rule starts before the previous rule completes")
                 if parent is None and rule_stack:
                     rule_stack.clear()
                     marker_stack.clear()
@@ -555,11 +646,14 @@ def main(input_files, output_file):
                 rule_id = end_match.group(1).strip()
                 status_text = extract_status_text(end_match.group(2))
 
-                formatted_result, summary_category = classify_status(status_text)
+                formatted_result, summary_category = checked_status(status_text)
 
                 # END names the rule being closed. Search from the top of the
                 # stack so repeated rule IDs close the nearest matching instance.
                 frame_idx = find_frame_from_top(rule_stack, rule_id)
+                if strict and (frame_idx is None or frame_idx != len(rule_stack) - 1
+                               or any(marker is rule_stack[frame_idx] for marker in marker_stack)):
+                    raise ValueError(f"{input_file}: unmatched END or incomplete nested rule")
                 if frame_idx is None:
                     continue
 
@@ -580,6 +674,17 @@ def main(input_files, output_file):
             if rule_stack and reason_line and not suite_hdr and not referenced_rules_marker:
                 rule_stack[-1].setdefault("reason_lines", []).append(reason_line)
             continue
+
+        if strict:
+            if rule_stack or marker_stack:
+                raise ValueError(f"{input_file}: incomplete rule at end of log")
+            file_summary = {
+                key: total_summary[key] - previous_summary[key]
+                for key in total_summary
+            }
+            if file_summary["Total Rules Run"] == 0:
+                raise ValueError(f"{input_file}: no completed rules")
+            validate_log_summary(lines, file_summary, input_file)
 
     # Post-process UEFI/Linux duplicates per testcase
     processed_testcases = defaultdict(list)
@@ -670,8 +775,18 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         description="Parse BSA ACS log files and save results to a JSON file."
     )
+    parser.add_argument(
+        "--strict", action="store_true",
+        help="Reject incomplete rules or native summaries, unknown statuses, "
+             "and inconsistent counters."
+    )
     parser.add_argument("input_files", nargs="+", help="Input log files")
     parser.add_argument("output_file", help="Output JSON file")
 
     args = parser.parse_args()
-    main(args.input_files, args.output_file)
+    try:
+        main(args.input_files, args.output_file, strict=args.strict)
+    except ValueError as error:
+        if not args.strict:
+            raise
+        parser.exit(1, f"Parse error: {error}\n")

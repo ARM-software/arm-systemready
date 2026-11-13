@@ -15,6 +15,20 @@
       "summary_html": "bsa_summary.html"
     },
     {
+      "canonical": "VBSA",
+      "aliases": ["VBSA"],
+      "modes": ["SR", "DT"],
+      "requirement_key": "VBSA",
+      "requirements": {"SR": "M", "DT": "R"},
+      "waiver_suite": "VBSA",
+      "logs_to_json": "bsa/logs_to_json.py",
+      "json_to_html": "bsa/json_to_html.py",
+      "json_output": "vbsa.json",
+      "schema": "acs-results-schema.json#/definitions/vbsa_suite",
+      "detailed_html": "vbsa_detailed.html",
+      "summary_html": "vbsa_summary.html"
+    },
+    {
       "canonical": "SBSA",
       "aliases": ["SBSA"],
       "modes": ["SR"],
@@ -428,6 +442,16 @@
         "inputs": [
           {"name": "uefi", "root": "results", "candidates": ["uefi/BsaResults.log"]},
           {"name": "kernel", "root": "results", "candidates": ["linux_acs/bsa_acs_app/BsaResultsKernel.log", "linux/BsaResultsKernel.log"]}
+        ]
+      },
+      "VBSA": {
+        "handler": "multi_log",
+        "parser_args": ["--strict"],
+        "minimum_inputs": 2,
+        "json_dependencies": ["chardet"],
+        "inputs": [
+          {"name": "uefi", "root": "results", "candidates": ["uefi/VbsaResults.log"]},
+          {"name": "kernel", "root": "results", "candidates": ["linux_acs/vbsa_acs_app/VbsaResultsKernel.log", "linux/VbsaResultsKernel.log"]}
         ]
       },
       "SBSA": {
