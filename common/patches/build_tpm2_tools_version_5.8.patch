@@ -1,0 +1,28 @@
+diff --git a/package/tpm2-tools/tpm2-tools.hash b/package/tpm2-tools/tpm2-tools.hash
+index f50a896..5ebb480 100644
+--- a/package/tpm2-tools/tpm2-tools.hash
++++ b/package/tpm2-tools/tpm2-tools.hash
+@@ -1,3 +1,3 @@
+-# Locally computed:
+-sha256  c0b402f6a7b3456e8eb2445211e2d41c46c7e769e05fe4d8909ff64119f7a630  tpm2-tools-5.2.tar.gz
+-sha256  f6995d52c8b8e4d2c3bace7fc9c330a77a90d808166fbad4d7ead7e8ba2fc66c  doc/LICENSE
++# Locally computed from the upstream 5.8 release archive:
++sha256  1cb73185cae814b4e15c7c2d0b22642d640faf48775f4156a1fd92edf84bef73  tpm2-tools-5.8.tar.gz
++sha256  f6995d52c8b8e4d2c3bace7fc9c330a77a90d808166fbad4d7ead7e8ba2fc66c  docs/LICENSE
+diff --git a/package/tpm2-tools/tpm2-tools.mk b/package/tpm2-tools/tpm2-tools.mk
+index 01b029d..e00fee4 100644
+--- a/package/tpm2-tools/tpm2-tools.mk
++++ b/package/tpm2-tools/tpm2-tools.mk
+@@ -4,10 +4,10 @@
+ #
+ ################################################################################
+ 
+-TPM2_TOOLS_VERSION = 5.2
++TPM2_TOOLS_VERSION = 5.8
+ TPM2_TOOLS_SITE = https://github.com/tpm2-software/tpm2-tools/releases/download/$(TPM2_TOOLS_VERSION)
+ TPM2_TOOLS_LICENSE = BSD-3-Clause
+-TPM2_TOOLS_LICENSE_FILES = doc/LICENSE
++TPM2_TOOLS_LICENSE_FILES = docs/LICENSE
+ TPM2_TOOLS_CPE_ID_VENDOR = tpm2-tools_project
+ TPM2_TOOLS_SELINUX_MODULES = tpm2
+ TPM2_TOOLS_DEPENDENCIES = libcurl openssl tpm2-tss host-pkgconf

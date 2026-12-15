@@ -141,6 +141,44 @@ get_linux-acs_src()
     # For linux version greater than 6.16, this patch is not needed.
     git apply $TOP_DIR/../common/patches/0002-fix-pending-status-in-getwakeuptime.patch
 
+    # Backport TPM CRB-over-FF-A and its transport prerequisites to 6.12.
+    if [ "$LINUX_KERNEL_VERSION" == "6.12" ]; then
+        local tpm_ffa_patch_dir="$TOP_DIR/patches/linux-6.12-tpm-ffa"
+        local tpm_ffa_patch
+        local -a tpm_ffa_patches=()
+        if [ ! -f "$tpm_ffa_patch_dir/series" ] || [ ! -r "$tpm_ffa_patch_dir/series" ]; then
+            echo "Error: TPM FF-A patch series is not readable: $tpm_ffa_patch_dir/series"
+            exit 1
+        fi
+        while read -r tpm_ffa_patch || [ -n "$tpm_ffa_patch" ]; do
+            [[ -z "$tpm_ffa_patch" || "$tpm_ffa_patch" == \#* ]] && continue
+            if [[ ! "$tpm_ffa_patch" =~ ^[[:alnum:]][[:alnum:]_.-]*\.patch$ || \
+                ! -f "$tpm_ffa_patch_dir/$tpm_ffa_patch" || \
+                ! -r "$tpm_ffa_patch_dir/$tpm_ffa_patch" || \
+                ! -s "$tpm_ffa_patch_dir/$tpm_ffa_patch" ]]; then
+                echo "Error: Invalid or unreadable TPM FF-A patch: $tpm_ffa_patch"
+                exit 1
+            fi
+            tpm_ffa_patches+=("$tpm_ffa_patch_dir/$tpm_ffa_patch")
+        done < "$tpm_ffa_patch_dir/series"
+        if [ "${#tpm_ffa_patches[@]}" -eq 0 ]; then
+            echo "Error: TPM FF-A patch series contains no patches"
+            exit 1
+        fi
+        if [[ -d "$(git rev-parse --git-path rebase-apply)" || \
+            -d "$(git rev-parse --git-path rebase-merge)" ]]; then
+            echo "Error: Existing Git am or rebase operation detected"
+            exit 1
+        fi
+        if ! git am "${tpm_ffa_patches[@]}"; then
+            echo "Error: Failed to apply TPM FF-A patch series; aborting"
+            if ! git am --abort; then
+                echo "Error: Failed to abort TPM FF-A patch series; inspect the kernel source"
+            fi
+            exit 1
+        fi
+    fi
+
     #apply patches to linux source
     if [ $LINUX_KERNEL_VERSION == "6.4" ]; then
         git am $TOP_DIR/../common/patches/tpm-tis-spi-Add-hardware-wait-polling.patch
@@ -194,14 +232,21 @@ get_buildroot_src()
         echo "Error: Failed to download buildroot source code"
         exit 1
     fi
-    pushd $TOP_DIR/buildroot/package/fwts
-        cp $TOP_DIR/patches/0001-dmicheck-fix-smbios-table-size-boundary-check.patch $TOP_DIR/buildroot/package/fwts
-        cp $TOP_DIR/patches/0002-fwts-downgrade-systemready-conditional-failures-to-warnings.patch $TOP_DIR/buildroot/package/fwts
+    pushd "$TOP_DIR/buildroot/package/fwts" || exit 1
+        # Keep the dmicheck backport only for versions older than FWTS 26.09.00.
+        if ! printf '%s\n' "26.09.00" "$FWTS_VERSION" | sort -V -C; then
+            cp "$TOP_DIR/patches/0001-dmicheck-fix-smbios-table-size-boundary-check.patch" \
+                "$TOP_DIR/buildroot/package/fwts" || exit 1
+        fi
+        cp "$TOP_DIR/patches/0002-fwts-downgrade-systemready-conditional-failures-to-warnings.patch" \
+            "$TOP_DIR/buildroot/package/fwts" || exit 1
         echo "Applying Buildroot FWTS patch..."
         # patch buildroot config
-        git apply $TOP_DIR/../common/patches/build_fwts_version_${FWTS_VERSION}.patch
+        git apply "$TOP_DIR/../common/patches/build_fwts_version_${FWTS_VERSION}.patch" || exit 1
     popd
     pushd $TOP_DIR/buildroot
+        echo "Applying Buildroot tpm2-tools patch..."
+        git apply "$TOP_DIR/../common/patches/build_tpm2_tools_version_${TPM2_TOOLS_VERSION}.patch" || exit 1
         echo "Applying Buildroot SBMR-ACS patch..."
         git apply $TOP_DIR/patches/build_sbmr_acs.patch
         #This patch is to update dmidecode to v3.6 , which is a SBMR requirment.
