@@ -99,6 +99,10 @@ Before starting the ACS build, ensure that the following requirements are met:
 
 Note: The image is generated in a compressed (.xz) format. The image must be uncompressed before it is used.<br />
 
+The SystemReady ACS source build includes TPM CRB-over-Arm-FF-A
+support. See the [TPM FF-A backport notes](../docs/TPM_FFA_Backport.md)
+for implementation details and platform validation steps.
+
 #### Build output
 This image comprise of single FAT file system partition recognized by UEFI: <br />
 - 'BOOT_ACS' <br />
