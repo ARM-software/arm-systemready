@@ -31,6 +31,7 @@ source ./build-scripts/build-bbsr-keys.sh
 source ./build-scripts/build-parser-app.sh
 source ./build-scripts/build-uefi.sh $@
 source ./build-scripts/build-bsaefi.sh $@
+source ./build-scripts/build-vbsaefi.sh $@
 source ./build-scripts/build-sbsaefi.sh $@
 source ./build-scripts/build-sct.sh SBBR $2
 source ./build-scripts/build-uefi-apps.sh SBBR $PACKAGE

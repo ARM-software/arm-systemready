@@ -161,6 +161,23 @@ for %j in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then
 endfor
 :Donebsa
 
+# Run the VBSA test
+for %v in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then
+    if exist FS%v:\acs_tests\vbsa\vbsa.nsh then
+        echo " "
+        echo "Running VBSA test"
+        if "%config_enabled_for_automation_run%" == "" then
+            echo "config_enabled_for_automation_run variable does not exist"
+            goto Donevbsa
+        endif
+        if "%config_enabled_for_automation_run%" == "true" then
+            FS%v:\acs_tests\vbsa\vbsa.nsh true
+        endif
+        goto Donevbsa
+    endif
+endfor
+:Donevbsa
+
 # Run the SBSA test
 for %z in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then
     if exist FS%z:\acs_tests\bsa\sbsa\sbsa.nsh then

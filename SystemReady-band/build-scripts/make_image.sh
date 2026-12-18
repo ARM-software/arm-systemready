@@ -31,6 +31,7 @@ EFI_CONFIG_FILE=${TOP_DIR}/uefi_scripts/startup.nsh
 EE_EFI_CONFIG_FILE=${TOP_DIR}/uefi_scripts/startup_ee.nsh
 BBSR_STARTUP_FILE=${TOP_DIR}/uefi_scripts/bbsr_startup.nsh
 BSA_CONFIG_FILE=${TOP_DIR}/uefi_scripts/bsa.nsh
+VBSA_CONFIG_FILE=${TOP_DIR}/uefi_scripts/vbsa.nsh
 SBSA_CONFIG_FILE=${TOP_DIR}/uefi_scripts/sbsa.nsh
 BBR_CONFIG_FILE=${TOP_DIR}/uefi_scripts/bbr.nsh
 DEBUG_CONFIG_FILE=${TOP_DIR}/uefi_scripts/debug_dump.nsh
@@ -56,6 +57,7 @@ create_cfgfiles ()
     mcopy -i  $fatpart_name -o ${EFI_CONFIG_FILE}     ::/EFI/BOOT/
     mcopy -i  $fatpart_name -o ${EE_EFI_CONFIG_FILE}  ::/EFI/BOOT/
     mcopy -i  $fatpart_name -o ${BSA_CONFIG_FILE}     ::/acs_tests/bsa/
+    mcopy -i  $fatpart_name -o ${VBSA_CONFIG_FILE}    ::/acs_tests/vbsa/
     mcopy -i  $fatpart_name -o ${SBSA_CONFIG_FILE}    ::/acs_tests/bsa/sbsa
     mcopy -i  $fatpart_name -o ${DEBUG_CONFIG_FILE}   ::/acs_tests/debug/
     mcopy -i  $fatpart_name -o ${ACS_CONFIG_FILE}     ::/acs_tests/config/
@@ -76,6 +78,7 @@ create_fatpart ()
     mmd -i $fatpart_name ::/EFI/BOOT
     mmd -i $fatpart_name ::/acs_tests
     mmd -i $fatpart_name ::/acs_tests/bsa
+    mmd -i $fatpart_name ::/acs_tests/vbsa
     mmd -i $fatpart_name ::/acs_tests/bsa/sbsa
     mmd -i $fatpart_name ::/acs_tests/bbr
     mmd -i $fatpart_name ::/acs_tests/debug
@@ -94,6 +97,7 @@ create_fatpart ()
     mcopy -i $fatpart_name $PLATDIR/ramdisk-buildroot.img  ::/
 
     mcopy -i $fatpart_name $OUTDIR/Bsa.efi ::/acs_tests/bsa
+    mcopy -i $fatpart_name $OUTDIR/Vbsa.efi ::/acs_tests/vbsa
     mcopy -i $fatpart_name $OUTDIR/Sbsa.efi ::/acs_tests/bsa/sbsa
 
     mcopy -s -i $fatpart_name SCT/* ::/acs_tests/bbr

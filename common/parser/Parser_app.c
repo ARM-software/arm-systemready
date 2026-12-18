@@ -43,6 +43,16 @@
      CHAR16* BsaSkip;
      CHAR16* BsaVerbose;
  } BSA_CONFIG;
+
+ // Structure to hold VBSA configuration
+ typedef struct {
+     BOOLEAN VbsaEnabled;
+     CHAR16* VbsaModules;
+     CHAR16 *VbsaLevel;
+     CHAR16* VbsaTests;
+     CHAR16* VbsaSkip;
+     CHAR16* VbsaVerbose;
+ } VBSA_CONFIG;
  
  // Structure to hold SBSA configuration
  typedef struct
@@ -84,6 +94,9 @@
  BSA_CONFIG *ParseBsaConfig(CHAR16 *ConfigFileContent);
  CHAR16 *GenerateBsaCommandString(BSA_CONFIG *BsaConfig);
  INTN EFIAPI run_bsa_logic(UINTN Argc, IN CHAR16 **Argv);
+ VBSA_CONFIG *ParseVbsaConfig(CHAR16 *ConfigFileContent);
+ CHAR16 *GenerateVbsaCommandString(VBSA_CONFIG *VbsaConfig);
+ INTN EFIAPI run_vbsa_logic(UINTN Argc, IN CHAR16 **Argv);
  SCT_CONFIG *ParseSctConfig(CHAR16 *ConfigFileContent);
  CHAR16 *GenerateSctCommandString(SCT_CONFIG *SctConfig);
  INTN EFIAPI run_sct_logic(UINTN Argc, IN CHAR16 **Argv);
@@ -350,14 +363,16 @@ INTN EFIAPI run_bbsr_sct_logic(UINTN Argc, IN CHAR16 **Argv);
                  while (*Value == L' ' || *Value == L'\t') {
                      Value++;
                  }
-                 CHAR16* EndOfValue = Value;
-                 while (*EndOfValue != L'\0') {
-                     EndOfValue++;
-                 }
-                 EndOfValue--;
-                 while (EndOfValue > Value && (*EndOfValue == L' ' || *EndOfValue == L'\t')) {
-                     *EndOfValue = L'\0';
+                 if (*Value != L'\0') {
+                     CHAR16* EndOfValue = Value;
+                     while (*EndOfValue != L'\0') {
+                         EndOfValue++;
+                     }
                      EndOfValue--;
+                     while (EndOfValue > Value && (*EndOfValue == L' ' || *EndOfValue == L'\t')) {
+                         *EndOfValue = L'\0';
+                         EndOfValue--;
+                     }
                  }
  
                  // Handle key-value pairs
@@ -604,6 +619,364 @@ INTN EFIAPI run_bbsr_sct_logic(UINTN Argc, IN CHAR16 **Argv);
      return EFI_SUCCESS;
  }
  
+ VBSA_CONFIG* ParseVbsaConfig(CHAR16* ConfigFileContent) {
+     VBSA_CONFIG* VbsaConfig = NULL;
+     CHAR16* Line = ConfigFileContent;
+     BOOLEAN vbsaSection = FALSE;
+
+     // Allocate memory for VBSA config
+     VbsaConfig = AllocateZeroPool(sizeof(VBSA_CONFIG));
+     if (VbsaConfig == NULL) {
+         Print(L"Error: Unable to allocate memory for VBSA config\n");
+         return NULL;
+     }
+
+     // Initialize VBSA config
+     VbsaConfig->VbsaEnabled = FALSE;
+     VbsaConfig->VbsaModules = NULL;
+     VbsaConfig->VbsaLevel = NULL;
+     VbsaConfig->VbsaTests = NULL;
+     VbsaConfig->VbsaSkip = NULL;
+     VbsaConfig->VbsaVerbose = NULL;
+
+     // Split config file content into lines
+     while (*Line != L'\0') {
+         // Find the end of the current line
+         CHAR16* EndOfLine = Line;
+         while (*EndOfLine != L'\n' && *EndOfLine != L'\0') {
+             EndOfLine++;
+         }
+
+         // Create a temporary string for the current line
+         UINTN LineLength = (UINTN)(EndOfLine - Line);
+         CHAR16* TempLine = AllocatePool((LineLength + 1) * sizeof(CHAR16));
+         if (TempLine == NULL) {
+             Print(L"Error: Unable to allocate memory for temporary line\n");
+             return NULL;
+         }
+         StrnCpyS(TempLine, (LineLength + 1), Line, LineLength);
+         TempLine[LineLength] = L'\0'; // Ensure null-termination
+
+         // Check if line starts with [VBSA]
+         if (StrnCmp(TempLine, L"[VBSA]", 6) == 0) {
+             vbsaSection = TRUE;
+         } else if (vbsaSection && TempLine[0] == L'[') {
+             FreePool(TempLine);
+             break;
+         }
+
+         if (vbsaSection) {
+             // Remove leading and trailing whitespaces
+             CHAR16* StartOfLine = TempLine;
+             while (*StartOfLine == L' ' || *StartOfLine == L'\t') {
+                 StartOfLine++;
+             }
+
+             // Skip empty lines before decrementing EndOfTempLine
+             if (*StartOfLine == L'\0') {
+                 FreePool(TempLine);
+                 if (*EndOfLine != L'\0') {
+                     Line = EndOfLine + 1;
+                 } else {
+                     Print(L"Error: Unexpected end of file...\n");
+                     break;
+                 }
+                 continue;
+             }
+
+             CHAR16* EndOfTempLine = StartOfLine;
+             while (*EndOfTempLine != L'\0') {
+                 EndOfTempLine++;
+             }
+             EndOfTempLine--;
+             while (EndOfTempLine > StartOfLine && (*EndOfTempLine == L' ' || *EndOfTempLine == L'\t')) {
+                 *EndOfTempLine = L'\0';
+                 EndOfTempLine--;
+             }
+
+             // Split line into key-value pair
+             CHAR16* EqualSign = StartOfLine;
+             while (*EqualSign != L'=' && *EqualSign != L'\0') {
+                 EqualSign++;
+             }
+
+             if (*EqualSign == L'=') {
+                 CHAR16* Key = StartOfLine;
+                 *EqualSign = L'\0'; // Null-terminate the Key string
+                 CHAR16* Value = EqualSign + 1;
+
+                 // Remove leading and trailing whitespaces from key and value
+                 while (*Key == L' ' || *Key == L'\t') {
+                     Key++;
+                 }
+                 CHAR16* EndOfKey = Key;
+                 while (*EndOfKey != L'\0') {
+                     EndOfKey++;
+                 }
+                 EndOfKey--;
+                 while (EndOfKey > Key && (*EndOfKey == L' ' || *EndOfKey == L'\t')) {
+                     *EndOfKey = L'\0';
+                     EndOfKey--;
+                 }
+
+                 while (*Value == L' ' || *Value == L'\t') {
+                     Value++;
+                 }
+                 if (*Value != L'\0') {
+                     CHAR16* EndOfValue = Value;
+                     while (*EndOfValue != L'\0') {
+                         EndOfValue++;
+                     }
+                     EndOfValue--;
+                     while (EndOfValue > Value && (*EndOfValue == L' ' || *EndOfValue == L'\t')) {
+                         *EndOfValue = L'\0';
+                         EndOfValue--;
+                     }
+                 }
+
+                 // Handle key-value pairs
+                 if (Value != NULL && *Value != L'\0') {
+                     if (StrnCmp(Key, L"automation_vbsa_run", 19) == 0) {
+                         if (StrnCmp(Value, L"true", 4) == 0) {
+                             VbsaConfig->VbsaEnabled = TRUE;
+                         } else {
+                             VbsaConfig->VbsaEnabled = FALSE;
+                         }
+                     } else if (StrnCmp(Key, L"vbsa_modules", 12) == 0) {
+                         VbsaConfig->VbsaModules = AllocatePool((StrLen(Value) + 1) * sizeof(CHAR16));
+                         if (VbsaConfig->VbsaModules != NULL) {
+                             StrCpyS(VbsaConfig->VbsaModules, (StrLen(Value) + 1), Value);
+                         }
+                     } else if (StrnCmp(Key, L"vbsa_level", 11) == 0) {
+                         VbsaConfig->VbsaLevel = AllocatePool((StrLen(Value) + 1) * sizeof(CHAR16));
+                         if (VbsaConfig->VbsaLevel != NULL) {
+                             StrCpyS(VbsaConfig->VbsaLevel, (StrLen(Value) + 1), Value);
+                         }
+                     } else if (StrnCmp(Key, L"vbsa_select_rules", 17) == 0) {
+                         VbsaConfig->VbsaTests = AllocatePool((StrLen(Value) + 1) * sizeof(CHAR16));
+                         if (VbsaConfig->VbsaTests != NULL) {
+                             StrCpyS(VbsaConfig->VbsaTests, (StrLen(Value) + 1), Value);
+                         }
+                     } else if (StrnCmp(Key, L"vbsa_skip_rules", 15) == 0) {
+                         VbsaConfig->VbsaSkip = AllocatePool((StrLen(Value) + 1) * sizeof(CHAR16));
+                         if (VbsaConfig->VbsaSkip != NULL) {
+                             StrCpyS(VbsaConfig->VbsaSkip, (StrLen(Value) + 1), Value);
+                         }
+                     } else if (StrnCmp(Key, L"vbsa_verbose", 12) == 0) {
+                         VbsaConfig->VbsaVerbose = AllocatePool((StrLen(Value) + 1) * sizeof(CHAR16));
+                         if (VbsaConfig->VbsaVerbose != NULL) {
+                             StrCpyS(VbsaConfig->VbsaVerbose, (StrLen(Value) + 1), Value);
+                         }
+                     }
+                 }
+             }
+        }
+        FreePool(TempLine);
+
+
+         // Move to the next line
+         if (*EndOfLine != L'\0') {
+             Line = EndOfLine + 1;
+         } else {
+             Print(L"Error: Unexpected end of file...\n");
+             break;
+         }
+     }
+     return VbsaConfig;
+ }
+
+ CHAR16* GenerateVbsaCommandString(VBSA_CONFIG* VbsaConfig) {
+     CHAR16* CommandString = NULL;
+     UINTN CommandStringLength = 0;
+
+     CommandStringLength = StrLen(L"vbsa.efi") + 1; // Base command + null terminator
+
+     if (VbsaConfig->VbsaModules != NULL && *VbsaConfig->VbsaModules != L'\0') {
+         CommandStringLength += StrLen(L" -m ") + StrLen(VbsaConfig->VbsaModules);
+     }
+     if (VbsaConfig->VbsaLevel != NULL && *VbsaConfig->VbsaLevel != L'\0') {
+         CommandStringLength += StrLen(L" -l ") + StrLen(VbsaConfig->VbsaLevel);
+     }
+     if (VbsaConfig->VbsaTests != NULL && *VbsaConfig->VbsaTests != L'\0') {
+         CommandStringLength += StrLen(L" -r ") + StrLen(VbsaConfig->VbsaTests);
+     }
+     if (VbsaConfig->VbsaSkip != NULL && *VbsaConfig->VbsaSkip != L'\0') {
+         CommandStringLength += StrLen(L" -skip ") + StrLen(VbsaConfig->VbsaSkip);
+     }
+     if (VbsaConfig->VbsaVerbose != NULL && *VbsaConfig->VbsaVerbose != L'\0') {
+         CommandStringLength += StrLen(L" -v ") + StrLen(VbsaConfig->VbsaVerbose);
+     }
+
+     CommandString = AllocatePool(CommandStringLength * sizeof(CHAR16));
+     if (CommandString == NULL) {
+         Print(L"Error: Unable to allocate memory for command string\n");
+         return NULL;
+     }
+
+
+     // Build the command string
+     StrCpyS(CommandString, CommandStringLength, L"vbsa.efi");
+     if (VbsaConfig->VbsaModules != NULL && *VbsaConfig->VbsaModules != L'\0') {
+         StrCatS(CommandString, CommandStringLength, L" -m ");
+         StrCatS(CommandString, CommandStringLength, VbsaConfig->VbsaModules);
+     }
+     if (VbsaConfig->VbsaLevel != NULL && *VbsaConfig->VbsaLevel != L'\0') {
+         StrCatS(CommandString, CommandStringLength, L" -l ");
+         StrCatS(CommandString, CommandStringLength, VbsaConfig->VbsaLevel);
+     }
+     if (VbsaConfig->VbsaTests != NULL && *VbsaConfig->VbsaTests != L'\0') {
+         StrCatS(CommandString, CommandStringLength, L" -r ");
+         StrCatS(CommandString, CommandStringLength, VbsaConfig->VbsaTests);
+     }
+     if (VbsaConfig->VbsaSkip != NULL && *VbsaConfig->VbsaSkip != L'\0') {
+         StrCatS(CommandString, CommandStringLength, L" -skip ");
+         StrCatS(CommandString, CommandStringLength, VbsaConfig->VbsaSkip);
+     }
+     if (VbsaConfig->VbsaVerbose != NULL && *VbsaConfig->VbsaVerbose != L'\0') {
+         StrCatS(CommandString, CommandStringLength, L" -v ");
+         StrCatS(CommandString, CommandStringLength, VbsaConfig->VbsaVerbose);
+     }
+
+     return CommandString;
+ }
+
+ INTN EFIAPI run_vbsa_logic(UINTN Argc, IN CHAR16 **Argv) {
+     EFI_STATUS Status;
+     EFI_FILE_HANDLE Root = NULL, File = NULL;
+     CHAR8 *Content = NULL;
+     UINTN ContentSize = 0;
+     CHAR16* ConfigFileContent = NULL;
+     CHAR16* SetShellVariable = NULL;
+
+     // Locate all the handles that support the Simple File System Protocol
+    // Locate and open the config file
+    Status = LocateConfigFile(&Root, &File);
+    if (EFI_ERROR(Status))
+    {
+        Print(L"Failed to locate config file: %r\n", Status);
+        return Status;
+    }
+     // Read the file content
+     Status = ReadFileContent(File, &Content, &ContentSize);
+     if (EFI_ERROR(Status)) {
+         Print(L"Error reading file content: %r\n", Status);
+         File->Close(File);
+         Root->Close(Root);
+         FreePool(Content);
+         return Status;
+     }
+
+     // Convert ASCII content to Unicode
+     ConfigFileContent = AllocateZeroPool((AsciiStrLen(Content) + 1) * sizeof(CHAR16));
+     if (ConfigFileContent == NULL) {
+         Print(L"Error: Unable to allocate memory for config file content\n");
+         FreePool(Content);
+         File->Close(File);
+         Root->Close(Root);
+         return EFI_OUT_OF_RESOURCES;
+     }
+     AsciiStrToUnicodeStrS(Content, ConfigFileContent, AsciiStrLen(Content) + 1);
+
+     // Parse VBSA configuration
+     VBSA_CONFIG* VbsaConfig = ParseVbsaConfig(ConfigFileContent);
+     if (VbsaConfig == NULL) {
+         Print(L"Failed to parse VBSA configuration\n");
+         FreePool(ConfigFileContent);
+         FreePool(Content);
+         File->Close(File);
+         Root->Close(Root);
+         return EFI_OUT_OF_RESOURCES;
+     }
+
+     // Generate VBSA command string
+     CHAR16* VbsaCommandString = GenerateVbsaCommandString(VbsaConfig);
+     if (VbsaCommandString == NULL) {
+         Print(L"Failed to generate VBSA command string\n");
+         if (VbsaConfig->VbsaModules != NULL && *VbsaConfig->VbsaModules != L'\0') {
+             FreePool(VbsaConfig->VbsaModules);
+         }
+         if (VbsaConfig->VbsaLevel != NULL && *VbsaConfig->VbsaLevel != L'\0') {
+             FreePool(VbsaConfig->VbsaLevel);
+         }
+         if (VbsaConfig->VbsaTests != NULL && *VbsaConfig->VbsaTests != L'\0') {
+             FreePool(VbsaConfig->VbsaTests);
+         }
+         if (VbsaConfig->VbsaSkip != NULL && *VbsaConfig->VbsaSkip != L'\0') {
+             FreePool(VbsaConfig->VbsaSkip);
+         }
+         if (VbsaConfig->VbsaVerbose != NULL && *VbsaConfig->VbsaVerbose != L'\0') {
+             FreePool(VbsaConfig->VbsaVerbose);
+         }
+         FreePool(VbsaConfig);
+         FreePool(ConfigFileContent);
+         FreePool(Content);
+         File->Close(File);
+         Root->Close(Root);
+         return EFI_OUT_OF_RESOURCES;
+     }
+
+     // Print the generated VBSA command string
+     if (VbsaConfig->VbsaEnabled) {
+         Print(L"VBSA Command String: %s\n", VbsaCommandString);
+     }
+     // Set VbsaEnableDisable environment variable
+     if (VbsaConfig->VbsaEnabled)
+     {
+        SetShellVariable = L"true";
+     }
+     else
+     {
+        SetShellVariable = L"false";
+     }
+     Status = ShellSetEnvironmentVariable(L"automation_vbsa_run", SetShellVariable, TRUE);
+     if (EFI_ERROR(Status))
+     {
+         Print(L"Failed to set environment variable: %r\n", Status);
+         FreePool(VbsaConfig);
+         FreePool(ConfigFileContent);
+         FreePool(Content);
+         File->Close(File);
+         Root->Close(Root);
+         return (INTN)Status;
+     }
+     // Set the command string as an environment variable
+     Status = ShellSetEnvironmentVariable(L"VbsaCommand", VbsaCommandString, TRUE);
+     if (EFI_ERROR(Status))
+     {
+         Print(L"Failed to set environment variable: %r\n", Status);
+         FreePool(VbsaConfig);
+         FreePool(ConfigFileContent);
+         FreePool(Content);
+         File->Close(File);
+         Root->Close(Root);
+         return (INTN)Status;
+     }
+     // Clean up
+     //FreePool(VbsaCommandString);
+     if (VbsaConfig->VbsaModules != NULL && *VbsaConfig->VbsaModules != L'\0') {
+         FreePool(VbsaConfig->VbsaModules);
+     }
+     if (VbsaConfig->VbsaLevel != NULL && *VbsaConfig->VbsaLevel != L'\0') {
+         FreePool(VbsaConfig->VbsaLevel);
+     }
+     if (VbsaConfig->VbsaTests != NULL && *VbsaConfig->VbsaTests != L'\0') {
+         FreePool(VbsaConfig->VbsaTests);
+     }
+     if (VbsaConfig->VbsaSkip != NULL && *VbsaConfig->VbsaSkip != L'\0') {
+         FreePool(VbsaConfig->VbsaSkip);
+     }
+     if (VbsaConfig->VbsaVerbose != NULL && *VbsaConfig->VbsaVerbose != L'\0') {
+         FreePool(VbsaConfig->VbsaVerbose);
+     }
+     FreePool(VbsaConfig);
+     FreePool(ConfigFileContent);
+     FreePool(Content);
+     File->Close(File);
+     Root->Close(Root);
+
+     return EFI_SUCCESS;
+ }
+
  INTN EFIAPI run_sbsa_logic(UINTN Argc, IN CHAR16 **Argv)
  {
      EFI_STATUS Status;
@@ -2219,6 +2592,10 @@ INTN EFIAPI run_bbsr_sct_logic(UINTN Argc, IN CHAR16 **Argv){
      {
          return run_bsa_logic(Argc, Argv);
      }
+     else if (StrCmp(Argv[1], L"-vbsa") == 0)
+     {
+         return run_vbsa_logic(Argc, Argv);
+     }
      else if (StrCmp(Argv[1], L"-sct") == 0)
      {
          return run_sct_logic(Argc, Argv);
@@ -2244,6 +2621,7 @@ INTN EFIAPI run_bbsr_sct_logic(UINTN Argc, IN CHAR16 **Argv){
          Print(L"Usage: parser.efi [options]\n");
          Print(L"Options:\n");
          Print(L"  -bsa   Run BSA-specific logic\n");
+         Print(L"  -vbsa  Run VBSA-specific logic\n");
          Print(L"  -sct   Run SCT-specific logic\n");
          Print(L"  -sbsa  Run SBSA-specific logic\n");
          Print(L"  -scrt   Run SCRT-specific logic\n");

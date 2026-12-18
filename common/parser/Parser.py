@@ -16,6 +16,56 @@
 
 import configparser
 import argparse
+import sys
+
+
+# Linux VBSA coverage runs through /bin/bsa, which accepts BSA rule IDs.
+# Translate configured VBSA rule IDs to the BSA rules providing equivalent
+# Linux coverage, as listed in sysarch-acs v26.03_VBSA_1.0.0:
+# docs/vbsa/arm_vbsa_testcase_checklist.md.
+VBSA_TO_BSA_RULES = {
+    'V_L1MM_01': ('B_MEM_04',),
+    'V_L1MM_02': ('B_MEM_03',),
+    'V_L1PR_02': ('B_PER_08',),
+}
+
+# Linux VBSA tests run through /bin/bsa. The VBSA ACS Linux instructions require
+# these BSA rules to be excluded from every Linux VBSA run. so they are always added to the skip list.
+# Reference: sysarch-acs v26.03_VBSA_1.0.0, docs/vbsa/README.md.
+VBSA_LINUX_MANDATORY_SKIP_RULES = (
+    'B_REP_1',
+    'B_IEP_1',
+    'B_PCIe_11',
+    'B_MEM_06',
+)
+
+
+def translate_vbsa_rule_ids(rule_ids, option_name):
+    """Translate VBSA rule IDs for the Linux BSA runner."""
+    translated = []
+    seen = set()
+
+    for rule in (item.strip() for item in rule_ids.split(',')):
+        if not rule:
+            continue
+
+        mapped_rules = VBSA_TO_BSA_RULES.get(rule)
+        if mapped_rules is None:
+            if rule.startswith('V_'):
+                print(
+                    f"Warning: no Linux BSA mapping for VBSA rule {rule} "
+                    f"in {option_name}",
+                    file=sys.stderr,
+                )
+                continue
+            mapped_rules = (rule,)
+
+        for mapped_rule in mapped_rules:
+            if mapped_rule not in seen:
+                translated.append(mapped_rule)
+                seen.add(mapped_rule)
+
+    return ','.join(translated)
 
 def read_config(config_file):
     try:
@@ -72,6 +122,36 @@ def process_sbsa(config):
 
     return cmd
 
+def process_vbsa(config):
+    if not config.getboolean('VBSA', 'automation_vbsa_run', fallback=False):
+        print("VBSA section is disabled or missing.")
+        return []
+
+    # VBSA Linux coverage uses the BSA application and driver.
+    cmd = ['/bin/bsa']
+    level = config.get('VBSA', 'vbsa_level', fallback=None)
+    selected_rules = config.get('VBSA', 'vbsa_select_rules', fallback='').strip()
+    skip = config.get('VBSA', 'vbsa_skip_rules', fallback='').strip()
+    verbose = config.get('VBSA', 'vbsa_verbose', fallback=None)
+    if level:
+        cmd.append(f'-l {level}')
+    if selected_rules:
+        translated_rules = translate_vbsa_rule_ids(
+            selected_rules, 'vbsa_select_rules'
+        )
+        if translated_rules:
+            cmd.append(f'-r {translated_rules}')
+    skip_rules = list(VBSA_LINUX_MANDATORY_SKIP_RULES)
+    if skip:
+        translated_skip = translate_vbsa_rule_ids(skip, 'vbsa_skip_rules')
+        for rule in translated_skip.split(','):
+            if rule and rule not in skip_rules:
+                skip_rules.append(rule)
+    cmd.append(f'--skip {",".join(skip_rules)}')
+    if verbose:
+        cmd.append(f'-v {verbose}')
+    return cmd
+
 def process_fwts(config):
     if not config.getboolean('FWTS', 'automation_fwts_run', fallback=False):
         print("FWTS section is disabled or missing.")
@@ -101,11 +181,13 @@ def main():
     parser = argparse.ArgumentParser(description='Config parser')
     parser.add_argument('-bsa', action='store_true', help='Process BSA section')
     parser.add_argument('-sbsa', action='store_true', help='Process SBSA section')
+    parser.add_argument('-vbsa', action='store_true', help='Process VBSA section')
     parser.add_argument('-fwts', action='store_true', help='Process FWTS section')
     parser.add_argument('-automation', action='store_true', help='Process generic section')
 
     parser.add_argument('-automation_bsa_run', action='store_true', help='Check if BSA is enabled')
     parser.add_argument('-automation_sbsa_run', action='store_true', help='Check if SBSA is enabled')
+    parser.add_argument('-automation_vbsa_run', action='store_true', help='Check if VBSA is enabled')
     parser.add_argument('-automation_fwts_run', action='store_true', help='Check if FWTS is enabled')
     parser.add_argument('-automation_bbsr_fwts_run', action='store_true', help='Check if BBSR FWTS is enabled')
     parser.add_argument('-automation_bbsr_tpm_run', action='store_true', help='Check if BBSR TPM is enabled')
@@ -127,6 +209,10 @@ def main():
         cmd = process_sbsa(config)
         if cmd:
             print(' '.join(cmd))
+    elif args.vbsa:
+        cmd = process_vbsa(config)
+        if cmd:
+            print(' '.join(cmd))
     elif args.fwts:
         cmd = process_fwts(config)
         if cmd:
@@ -139,6 +225,9 @@ def main():
         print(enabled)
     elif args.automation_sbsa_run:
         enabled = check_section_enable(config, 'SBSA', 'automation_sbsa_run')
+        print(enabled)
+    elif args.automation_vbsa_run:
+        enabled = check_section_enable(config, 'VBSA', 'automation_vbsa_run')
         print(enabled)
     elif args.automation_fwts_run:
         enabled = check_section_enable(config, 'FWTS', 'automation_fwts_run')

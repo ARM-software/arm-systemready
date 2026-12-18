@@ -78,6 +78,9 @@ if [ "$automation_enabled" == "True" ]; then
   bsa_command="`python3 /mnt/acs_tests/parser/Parser.py -bsa`"
   bsa_enabled="`python3 /mnt/acs_tests/parser/Parser.py -automation_bsa_run`"
 
+  vbsa_command="`python3 /mnt/acs_tests/parser/Parser.py -vbsa`"
+  vbsa_enabled="`python3 /mnt/acs_tests/parser/Parser.py -automation_vbsa_run`"
+
   sbsa_command="`python3 /mnt/acs_tests/parser/Parser.py -sbsa`"
   sbsa_enabled="`python3 /mnt/acs_tests/parser/Parser.py -automation_sbsa_run`"
 
@@ -204,6 +207,28 @@ if [ $ADDITIONAL_CMD_OPTION != "noacs" ]; then
     fi
   fi
 
+  # Linux VBSA execution reuses the BSA application and kernel module.
+  echo "Running Linux VBSA tests"
+  if [ "$automation_enabled" == "True" ] && [ "$vbsa_enabled" == "False" ]; then
+    echo "********* VBSA is disabled in config file**************"
+  elif [ "$vbsa_enabled" == "True" ]; then
+    mkdir -p ${LOG_DIR}/linux
+    if [ -f /lib/modules/bsa_acs.ko ]; then
+      if ! grep -q '^bsa_acs ' /proc/modules; then
+        insmod /lib/modules/bsa_acs.ko
+      fi
+      echo "${SR_VERSION}" > ${LOG_DIR}/linux/VbsaResultsApp.log
+      echo "Running command $vbsa_command"
+      $vbsa_command >> ${LOG_DIR}/linux/VbsaResultsApp.log
+      dmesg | sed -n 'H; /PE_INFO/h; ${g;p;}' > ${LOG_DIR}/linux/VbsaResultsKernel.log
+      sync /mnt
+      sleep 5
+      echo "Linux VBSA test Execution - Completed"
+    else
+      echo "Error: BSA kernel Driver is not found. Linux VBSA tests cannot be run."
+    fi
+  fi
+
   # Linux SBSA Execution
   echo "Running Linux SBSA tests"
   if [ "$automation_enabled" == "True" ]; then
@@ -309,6 +334,7 @@ else
   echo "Linux Execution Environment can be used to run an acs test suite manually with desired options"
   echo "The supported test suites for Linux environment are"
   echo "  BSA"
+  echo "  VBSA"
   echo "  SBSA"
   echo "  FWTS"
   echo " "
@@ -316,6 +342,7 @@ else
   echo " Edit the /mnt/acs_tests/config/acs_run_config.ini"
   echo " "
   echo " To run BSA test suite, execute /usr/bin/bsa.sh"
+  echo " To run VBSA test suite, execute /usr/bin/vbsa.sh"
   echo " To run SBSA test suite, execute /usr/bin/sbsa.sh"
   echo " To run SCT test suite, execute /usr/bin/fwts.sh"
   echo " To run SBMR test suite, execute /usr/bin/sbmr.sh"
