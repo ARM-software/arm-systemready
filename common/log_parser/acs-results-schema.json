@@ -17,6 +17,9 @@
     "Suite_Name: BSA": {
       "$ref": "#/definitions/bsa_suite"
     },
+    "Suite_Name: VBSA": {
+      "$ref": "#/definitions/vbsa_suite"
+    },
     "Suite_Name: BBSR-FWTS": {
       "$ref": "#/definitions/bbsr_fwts_suite"
     },
@@ -491,6 +494,9 @@
         "sub_Rule_ID": {
           "type": "string"
         },
+        "waiver_reason": {
+          "type": "string"
+        },
         "sub_test_result": {
           "oneOf": [
             {
@@ -739,6 +745,61 @@
               "type": "array",
               "items": {
                 "$ref": "#/definitions/bsa_test_result"
+              }
+            }
+          },
+          "required": [
+            "suite_summary",
+            "test_results"
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "vbsa_test_result": {
+      "type": "object",
+      "required": [
+        "Test_suite",
+        "testcases",
+        "test_suite_summary"
+      ],
+      "properties": {
+        "Test_suite": {
+          "type": "string",
+          "not": {
+            "enum": [
+              "Unknown",
+              "unknown"
+            ]
+          }
+        },
+        "testcases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/bsa_test_case"
+          }
+        },
+        "test_suite_summary": {
+          "$ref": "#/definitions/bsa_suite_summary"
+        }
+      },
+      "additionalProperties": false
+    },
+    "vbsa_suite": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/suite_base"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "suite_summary": {
+              "$ref": "#/definitions/bsa_suite_summary"
+            },
+            "test_results": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/vbsa_test_result"
               }
             }
           },
@@ -1507,6 +1568,9 @@
         "BSA version": {
           "type": "string"
         },
+        "VBSA version": {
+          "type": "string"
+        },
         "Device Tree Version": {
           "type": "string"
         },
@@ -1695,6 +1759,9 @@
         "Suite_Name: Recommended  : BSA_compliance": {
           "type": "string"
         },
+        "Suite_Name: Recommended  : VBSA_compliance": {
+          "type": "string"
+        },
         "Suite_Name: Recommended  : DT_KSELFTEST_compliance": {
           "type": "string"
         },
@@ -1717,6 +1784,9 @@
           "type": "string"
         },
         "Suite_Name: Mandatory  : BSA_compliance": {
+          "type": "string"
+        },
+        "Suite_Name: Mandatory  : VBSA_compliance": {
           "type": "string"
         },
         "Suite_Name: Mandatory  : OS_TEST_compliance": {
@@ -1768,6 +1838,7 @@
               "Suite_Name: Mandatory  : OS_ethtool_test_linux-Tumbleweed_compliance",
               "Suite_Name: Mandatory  : OS_ethtool_test_linux-ubuntu-24_compliance",
               "Suite_Name: Recommended  : BSA_compliance",
+              "Suite_Name: Recommended  : VBSA_compliance",
               "Suite_Name: Recommended  : DT_KSELFTEST_compliance",
               "Suite_Name: Recommended  : NETWORK_BOOT_compliance",
               "Suite_Name: Recommended  : POST_SCRIPT_compliance",
@@ -1810,6 +1881,7 @@
           "then": {
             "required": [
               "Suite_Name: Mandatory  : BSA_compliance",
+              "Suite_Name: Mandatory  : VBSA_compliance",
               "Suite_Name: Mandatory  : SBBR-FWTS_compliance",
               "Suite_Name: Mandatory  : OS_TEST_compliance",
               "Suite_Name: Mandatory  : SBBR-SCT_compliance",

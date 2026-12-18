@@ -47,6 +47,7 @@ from .core import load_json
 
 EXPECTED_REQUIREMENTS = {
     "BSA": {"DT": "R", "SR": "M"},
+    "VBSA": {"DT": "R", "SR": "M"},
     "SBSA": {"SR": "R"},
     "FWTS": {"DT": "M", "SR": "M"},
     "SCT": {"DT": "M", "SR": "M"},
@@ -264,14 +265,14 @@ def payload(name, state):
                         "ABORTED": 0, "SKIPPED": 0, "WARNINGS": 0}}],
             })
         return {"suite_summary": counts, "test_results": entries}
-    entry = {"Test_suite": "TIMER" if name in ("BSA", "SBSA", "PFDI") else name,
+    entry = {"Test_suite": "TIMER" if name in ("BSA", "SBSA", "VBSA", "PFDI") else name,
              "Test_case": name, "Waivable": "yes",
              "SRS scope": "Recommended" if state == "recommended_fail" else "Required",
              "test_suite_summary": dict(counts)}
     children = [{"sub_Test_Number": str(index), "sub_Test_Description": "Doctor fixture",
                  "sub_test_result": result, "reason": "Doctor approved waiver" if
                  "WAIVER" in result else ""} for index, result in enumerate(outcomes, 1)]
-    if name in ("BSA", "SBSA", "PFDI"):
+    if name in ("BSA", "SBSA", "VBSA", "PFDI"):
         # A parent and its child describe one outcome, not two separate tests.
         entry["testcases"] = [{"Test_case": str(index), "Test_case_description": "Doctor fixture",
                                 "Test_result": result, "subtests": [children[index - 1]]}

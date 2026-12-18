@@ -200,7 +200,7 @@ required only when the selected suites or output stages use them:
 
 | Package | When it is mandatory |
 |---|---|
-| `chardet` | Parsing BSA, SBSA, SCT, BBSR-SCT, PFDI, or SCMI |
+| `chardet` | Parsing BSA, VBSA, SBSA, SCT, BBSR-SCT, PFDI, or SCMI |
 | `Jinja2` | Generating HTML, including the default standalone output |
 | `matplotlib` | Generating HTML, including the default standalone output |
 | `jsonschema` | Using `--schema` |
@@ -643,6 +643,33 @@ These selection forms are equivalent:
 --suite BSA --suite FWTS --suite SCT
 ```
 
+### VBSA From an ACS Results Directory
+
+VBSA is Mandatory in SR and Recommended in DT. It requires both UEFI and Linux
+result logs and combines their rules in one `vbsa.json`:
+
+```bash
+./common/log_parser/main_log_parser.sh --standalone \
+  --mode SR --suite VBSA \
+  --input-log /path/to/acs_results_template/acs_results \
+  --output /path/to/vbsa-report --schema
+```
+
+Use `--mode DT` for DeviceTree results. The registered inputs are
+`uefi/VbsaResults.log` and `linux_acs/vbsa_acs_app/VbsaResultsKernel.log`, with
+`linux/VbsaResultsKernel.log` as the kernel fallback. `VbsaResultsApp.log` is
+not a result input; the supplied app logs contain only a launch banner.
+
+VBSA uses the shared `bsa/logs_to_json.py` parser with `--strict` to reject
+incomplete or inconsistent logs. Existing BSA, SBSA and PFDI invocations keep
+their default parsing behavior.
+
+Outputs include `acs_jsons/vbsa.json`, `html_detailed_summaries/vbsa_detailed.html`,
+`vbsa_summary.html`, and a `Suite_Name: VBSA` section in `merged_results.json`.
+The combined `acs_summary.html` links to the VBSA report. For direct files, use
+`--input-log uefi=/path/to/VbsaResults.log` and
+`--input-log kernel=/path/to/VbsaResultsKernel.log` instead of the results directory.
+
 ### BSA From Two Direct Logs
 
 ```bash
@@ -674,7 +701,7 @@ This command discovers BSA logs, applies BSA waivers, enriches metadata,
 validates raw BSA JSON, generates suite HTML, and creates selected-only merged
 and combined summaries.
 
-BSA, SBSA and PFDI JSON always includes a `reason` array on testcases and
+BSA, VBSA, SBSA and PFDI JSON always includes a `reason` array on testcases and
 nested subtests. It stores accepted diagnostics and individual check results
 printed between the rule header and final result, one line per entry in log
 order, for any outcome. Messages belong to their owning rule; `reason` is
@@ -939,6 +966,7 @@ directories beside that input directory.
 | Canonical suite | Mode | Registered input | Input rule |
 |---|---|---|---|
 | `BSA` | DT, SR | `uefi/BsaResults.log`; kernel alternatives | At least one |
+| `VBSA` | DT, SR | `uefi/VbsaResults.log`; VBSA kernel alternatives | Both environments |
 | `SBSA` | SR | `uefi/SbsaResults.log`; `linux/SbsaResultsKernel.log` | At least one |
 | `FWTS` | DT, SR | `fwts/FWTSResults.log` | Required |
 | `SCT` | DT, SR | `sct_results/Overall/Summary.log`; optional `edk2-test-parser/edk2-test-parser.log` | Summary required |
@@ -970,6 +998,13 @@ BSA kernel alternatives are:
 ```text
 linux_acs/bsa_acs_app/BsaResultsKernel.log
 linux/BsaResultsKernel.log
+```
+
+VBSA kernel alternatives are:
+
+```text
+linux_acs/vbsa_acs_app/VbsaResultsKernel.log
+linux/VbsaResultsKernel.log
 ```
 
 ### How the Registry Is Used
@@ -1029,7 +1064,7 @@ lowercase `--standalone` option that selects the portable runner.
 
 | Suite | Names accepted before `=` |
 |---|---|
-| `BSA`, `SBSA` | `uefi`, `kernel` |
+| `BSA`, `VBSA`, `SBSA` | `uefi`, `kernel` |
 | `SCT`, `BBSR-SCT` | `log`, `edk2` |
 | `SBMR-IB`, `SBMR-OOB` | `log`, `report` |
 | `CAPSULE-UPDATE` | `update`, `on_disk`, `results` |

@@ -21,6 +21,7 @@
 
 import json
 import argparse
+import sys
 import os
 import subprocess
 import re
@@ -42,6 +43,7 @@ COMPLIANCE_KEY_PATTERN = re.compile(
 
 DETAIL_COMPLIANCE_TARGETS = (
     ("bsa_detailed.html", ("BSA",), "BSA"),
+    ("vbsa_detailed.html", ("VBSA",), "VBSA"),
     ("sbsa_detailed.html", ("SBSA",), "SBSA"),
     (
         "fwts_detailed.html",
@@ -375,6 +377,7 @@ def inject_test_suite_info(merged_json_path, output_dir):
     files = [
         # All detailed HTML files that should get Test_suite_info.
         ("bsa_detailed.html", "Suite_Name: BSA"),
+        ("vbsa_detailed.html", "Suite_Name: VBSA"),
         ("sbsa_detailed.html", "Suite_Name: SBSA"),
         ("fwts_detailed.html", (
             "Suite_Name: SBBR-FWTS",
@@ -1053,7 +1056,7 @@ def generate_html(system_info, acs_results_summary,
                   post_script_summary_path,
                   standalone_summary_path, os_tests_summary_path,
                   output_html_path, suite_prefix="SBBR", sbmr_combined_summary_path="",
-                  merged_json_path=""):
+                  merged_json_path="", vbsa_summary_path=""):
     """Generate the consolidated ACS summary from all suite summaries."""
 
     fwts_suite_name = f"{suite_prefix}-FWTS"
@@ -1061,6 +1064,7 @@ def generate_html(system_info, acs_results_summary,
 
     # Read the summary HTML content from each suite
     bsa_summary_content = read_html_content(bsa_summary_path)
+    vbsa_summary_content = read_html_content(vbsa_summary_path)
     sbsa_summary_content = read_html_content(sbsa_summary_path)
     fwts_summary_content = read_html_content(fwts_summary_path)
     sct_summary_content = read_html_content(sct_summary_path)
@@ -1102,6 +1106,7 @@ def generate_html(system_info, acs_results_summary,
             merged_data = json.load(merged_file)
     sources = [
         ("bsa_summary", "BSA", bsa_summary_content, "bsa_detailed.html", ("BSA",)),
+        ("vbsa_summary", "VBSA", vbsa_summary_content, "vbsa_detailed.html", ("VBSA",)),
         ("sbsa_summary", "SBSA", sbsa_summary_content, "sbsa_detailed.html", ("SBSA",)),
         ("fwts_summary", fwts_suite_name, fwts_summary_content, "fwts_detailed.html", (fwts_suite_name, "FWTS")),
         ("sct_summary", sct_suite_name, sct_summary_content, "sct_detailed.html", (sct_suite_name, "SCT")),
@@ -1541,6 +1546,8 @@ if __name__ == "__main__":
     parser.add_argument("sbmr_ib_summary_path", help="Path to the SBMR-IB summary HTML file")
     parser.add_argument("sbmr_oob_summary_path", help="Path to the SBMR-OOB summary HTML file")
     parser.add_argument("scmi_summary_path", help="Path to the SCMI summary HTML file")
+    # Accept older callers that supply only the original 15 suite paths.
+    parser.add_argument("vbsa_summary_path", nargs="?", default="", help="Path to the VBSA summary HTML file")
     parser.add_argument("output_html_path", help="Path to the output ACS summary HTML file")
     parser.add_argument("--acs_config_path", default="", help="Path to the acs_config.txt file")
     parser.add_argument("--system_config_path", default="", help="Path to the system_config.txt file")
@@ -1553,7 +1560,8 @@ if __name__ == "__main__":
         help="Use acs_info.json as the complete System Information source",
     )
 
-    args = parser.parse_args()
+    # Preserve '--' for literal filenames beginning with '-'.
+    args = parser.parse_args() if "--" in sys.argv[1:] else parser.parse_intermixed_args()
 
     system_info, summary_generated_date, summary_band = build_system_info(
         args.acs_config_path,
@@ -1580,6 +1588,7 @@ if __name__ == "__main__":
     # 6) Collect the summary contents for each suite so we can get the fail/waiver counts (purely for printing)
     suite_content_map = {
         "BSA": read_html_content(args.bsa_summary_path),
+        "VBSA": read_html_content(args.vbsa_summary_path),
         "SBSA": read_html_content(args.sbsa_summary_path),
         f"{suite_prefix}-FWTS": read_html_content(args.fwts_summary_path),
         f"{suite_prefix}-SCT": read_html_content(args.sct_summary_path),
@@ -1643,6 +1652,7 @@ if __name__ == "__main__":
         suite_prefix,
         args.sbmr_combined_summary,
         args.merged_json,
+        vbsa_summary_path=args.vbsa_summary_path,
     )
 
     # Inject Test_suite_info into detailed HTMLs (no change to suite parsers)

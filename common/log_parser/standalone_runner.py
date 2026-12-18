@@ -651,7 +651,10 @@ def run_suite(canonical, suite, execution, roots, mode, json_dir, direct_inputs=
     result = SuiteResult(canonical, suite, execution, resolved)
 
     if handler in {"multi_log", "single_log", "standalone_single", "sbmr"}:
-        command = [sys.executable, parser_script, *primary_inputs(resolved), output]
+        command = [
+            sys.executable, parser_script, *execution.get("parser_args", []),
+            *primary_inputs(resolved), output,
+        ]
     elif handler == "sct":
         supporting = resolved.get("edk2")
         if supporting and supporting.exists:
@@ -858,6 +861,7 @@ def generate_combined_summary(results, roots, args, html_dir, merged_json, acs_i
         summaries.get("SBMR-IB"),
         summaries.get("SBMR-OOB"),
         summaries.get("SCMI"),
+        summaries.get("VBSA"),
     ]
     output = html_dir / "acs_summary.html"
     command = [

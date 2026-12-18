@@ -380,7 +380,10 @@ def merge_json_files(json_files, output_file):
         # Identify suite name from filename
         fn = os.path.basename(json_path).upper()
         base_lower = os.path.basename(json_path).lower()
-        if "BSA" in fn and "SBSA" not in fn:
+        if "VBSA" in fn:
+            section_name = "Suite_Name: VBSA"
+            suite_key    = "VBSA"
+        elif "BSA" in fn and "SBSA" not in fn:
             section_name = "Suite_Name: BSA"
             suite_key    = "BSA"
         elif "SBSA" in fn:

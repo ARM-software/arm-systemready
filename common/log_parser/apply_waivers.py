@@ -81,6 +81,12 @@ def _mark_failed_case_waived(testcase, reason):
     if _is_failed_result(test_result) and not _has_waiver_result(test_result):
         testcase[result_key] = _append_waiver_to_result(test_result)
         testcase['waiver_reason'] = reason
+        summary = testcase.get('Test_case_summary')
+        if isinstance(summary, dict) and summary.get('Failed', 0) > 0:
+            summary['Total_failed_with_waiver'] = (
+                summary.get('Total_failed_with_waiver', 0) + summary['Failed']
+            )
+            summary['Failed'] = 0
         return True
     return False
 
@@ -220,7 +226,7 @@ def load_waivers(waiver_data, suite_name):
                             print(f"ERROR: Waiver for TestSuite '{test_suite_name}' is missing 'Reason'. Skipping TestSuite-level waiver.")
 
                 # For BSA/SBSA: also load Test_case level waivers within TestSuites
-                if suite_name.upper() in ['BSA', 'SBSA']:
+                if suite_name.upper() in ['BSA', 'SBSA', 'VBSA']:
                     if 'TestCases' in test_suite:
                         for testcase_entry in test_suite['TestCases']:
                             testcase_name = testcase_entry.get('Test_case')
@@ -557,7 +563,7 @@ def apply_testcase_level_waivers(test_suite_entry, testcase_waivers):
 def apply_subtest_level_waivers(test_suite_entry, subtest_waivers, suite_name):
     """Apply subtest-level waivers, including nested BSA/SBSA subtests."""
     # For BSA/SBSA: apply waivers to subtests within testcases
-    if suite_name.upper() in ['BSA', 'SBSA']:
+    if suite_name.upper() in ['BSA', 'SBSA', 'VBSA']:
         for testcase in test_suite_entry.get('testcases', []):
             testcase_name = testcase.get('Test_case', '')
             testcase_id = testcase_name.split(':')[0].strip() if ':' in testcase_name else testcase_name
@@ -828,7 +834,7 @@ def apply_waivers(suite_name, json_file, waiver_file='waiver.json', output_json_
     # Get waivers for the suite, categorized by their scope
     suite_level_waivers, testsuite_level_waivers, subsuite_level_waivers, testcase_level_waivers, subtest_level_waivers = load_waivers(waiver_data, suite_name)
 
-    if not (suite_level_waivers or testsuite_level_waivers or (suite_name.upper() in ['SCT', 'STANDALONE', 'BBSR-SCT', 'BBSR-FWTS', "SBMR", 'BSA', 'SBSA', 'SCMI'] and (subsuite_level_waivers or testcase_level_waivers)) or subtest_level_waivers):
+    if not (suite_level_waivers or testsuite_level_waivers or (suite_name.upper() in ['SCT', 'STANDALONE', 'BBSR-SCT', 'BBSR-FWTS', "SBMR", 'BSA', 'SBSA', 'VBSA', 'SCMI'] and (subsuite_level_waivers or testcase_level_waivers)) or subtest_level_waivers):
         if verbose:
             print(f"No valid waivers found for suite '{suite_name}'. No changes applied.")
         return
@@ -884,7 +890,7 @@ def apply_waivers(suite_name, json_file, waiver_file='waiver.json', output_json_
 
         # Apply Test_case level waivers for BSA/SBSA and other suites
         if testcase_level_waivers:
-            if suite_name.upper() in ['BSA', 'SBSA', 'SCT', 'STANDALONE', 'BBSR-SCT', 'BBSR-FWTS', 'BBSR-TPM', 'SCMI']:
+            if suite_name.upper() in ['BSA', 'SBSA', 'VBSA', 'SCT', 'STANDALONE', 'BBSR-SCT', 'BBSR-FWTS', 'BBSR-TPM', 'SCMI']:
                 apply_testcase_level_waivers(test_suite_entry, testcase_level_waivers)
 
         # Include 'BBSR-SCT' and 'BBSR-FWTS' suites
@@ -912,7 +918,7 @@ def apply_waivers(suite_name, json_file, waiver_file='waiver.json', output_json_
         # Subtest waivers are applied at the leaf/branch where they match. This
         # pass then updates failed parents only when no failed child remains
         # unwaived, keeping mixed waived/unwaived failures visible.
-        if suite_name.upper() in ('BSA', 'SBSA'):
+        if suite_name.upper() in ('BSA', 'SBSA', 'VBSA'):
             for testcase in test_suite_entry.get('testcases', []):
                 _propagate_nested_bsa_waivers(testcase)
         elif suite_name.upper() == 'STANDALONE':
@@ -927,7 +933,7 @@ def apply_waivers(suite_name, json_file, waiver_file='waiver.json', output_json_
         else:
             summary_field = 'test_suite_summary'
 
-        if suite_name.upper() in ('BSA', 'SBSA'):
+        if suite_name.upper() in ('BSA', 'SBSA', 'VBSA'):
             passed = 0
             partial = 0
             warnings = 0
@@ -1113,7 +1119,7 @@ def apply_waivers(suite_name, json_file, waiver_file='waiver.json', output_json_
 
     # Recalculate test_suite_summary for BSA/SBSA from per-testcase results (including waivers)
     # Count only testcases (not subtests) to match original logs and be consistent with "Total Rules Run"
-    if suite_name.upper() in ('BSA', 'SBSA') and "test_results" in json_data:
+    if suite_name.upper() in ('BSA', 'SBSA', 'VBSA') and "test_results" in json_data:
         for test_suite in json_data.get("test_results", []):
             suite_totals = {
                 "Total Rules Run": 0,
@@ -1179,7 +1185,7 @@ def apply_waivers(suite_name, json_file, waiver_file='waiver.json', output_json_
         json_data["suite_summary"] = scm_totals
 
     if "suite_summary" in json_data and isinstance(json_data["suite_summary"], dict) and suite_name.upper() != 'SCMI':
-        if suite_name.upper() in ('BSA', 'SBSA'):
+        if suite_name.upper() in ('BSA', 'SBSA', 'VBSA'):
             totals = {
                 "Total Rules Run": 0,
                 "Passed": 0,
@@ -1244,7 +1250,7 @@ def apply_waivers(suite_name, json_file, waiver_file='waiver.json', output_json_
             }
 
     # Recalculate global total_summary for BSA/SBSA from all suites
-    if suite_name.upper() in ('BSA', 'SBSA') and "test_results" in json_data:
+    if suite_name.upper() in ('BSA', 'SBSA', 'VBSA') and "test_results" in json_data:
         global_passed = 0
         global_failed = 0
         global_failed_with_waiver = 0

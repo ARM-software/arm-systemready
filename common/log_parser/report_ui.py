@@ -1846,7 +1846,12 @@ REPORT_JS = r"""
         }
         var kicker = document.createElement("div");
         kicker.className = "acs-report-kicker";
-        kicker.textContent = "SystemReady ACS \u00b7 " + (profile.label || "Validation report");
+        var suiteLabel = profile.label || "Validation report";
+        if (document.body.getAttribute("data-acs-suite") === "bsa" &&
+                /^VBSA\b/i.test(normalizeText(heading.textContent))) {
+            suiteLabel = "VBSA";
+        }
+        kicker.textContent = "SystemReady ACS \u00b7 " + suiteLabel;
         heading.parentNode.insertBefore(kicker, heading);
 
         var subtitle = document.createElement("p");
