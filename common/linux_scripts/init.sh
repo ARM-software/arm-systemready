@@ -69,24 +69,12 @@ else
   echo "Warning: the results partition could not be mounted. Logs may not be saved correctly"
 fi
 
-# Parse config file
-automation_enabled="`python3 /mnt/acs_tests/parser/Parser.py -automation`"
-if [ "$automation_enabled" == "True" ]; then
-  fwts_command="`python3 /mnt/acs_tests/parser/Parser.py -fwts`"
-  fwts_enabled="`python3 /mnt/acs_tests/parser/Parser.py -automation_fwts_run`"
-
-  bsa_command="`python3 /mnt/acs_tests/parser/Parser.py -bsa`"
-  bsa_enabled="`python3 /mnt/acs_tests/parser/Parser.py -automation_bsa_run`"
-
-  vbsa_command="`python3 /mnt/acs_tests/parser/Parser.py -vbsa`"
-  vbsa_enabled="`python3 /mnt/acs_tests/parser/Parser.py -automation_vbsa_run`"
-
-  sbsa_command="`python3 /mnt/acs_tests/parser/Parser.py -sbsa`"
-  sbsa_enabled="`python3 /mnt/acs_tests/parser/Parser.py -automation_sbsa_run`"
-
-  sbmr_enabled="`python3 /mnt/acs_tests/parser/Parser.py -automation_sbmr_in_band_run`"
-  sbmr_level="`python3 /mnt/acs_tests/parser/Parser.py -sbmr_level`"
-fi
+suite_selected() {
+  case " $run_plan " in
+    *" $1 "*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
 
 if [ $ADDITIONAL_CMD_OPTION != "noacs" ]; then
   if [ $ADDITIONAL_CMD_OPTION == "secureboot" ]; then
@@ -111,24 +99,42 @@ if [ $ADDITIONAL_CMD_OPTION != "noacs" ]; then
     exec sh +m
   fi
 
-  # Linux dump with ethtool and blk devices script run
-  cd /usr/bin
-  ./linux_init.sh --mode acs
-  cd -
-  sleep 2
+  config_parser=/mnt/acs_tests/parser/Parser.py
+  run_plan=$(python3 "$config_parser" --run-plan) || exit 1
+  profile=${run_plan%% *}
+  if [ "$profile" = default ]; then
+    echo "ACS run selection: Default run"
+    echo "INFO: Selected suites: ${run_plan#* }"
+  else
+    echo "ACS run selection: $run_plan"
+  fi
+  custom_run=False
+  if [ "$profile" = custom ]; then
+    custom_run=True
+    echo "INFO: server_run and virtual_run are ignored for suite selection."
+  elif [ "$profile" = legacy ]; then
+    custom_run=$(python3 "$config_parser" -automation)
+  fi
 
-  # Linux Device Driver script run
-  echo "Running Device Driver Matching Script"
-  cd /usr/bin
-  ./device_driver_sr.sh > ${LOG_DIR}/linux_dump/device_driver.log
-  cd -
-  echo "Device Driver script run - Completed"
-  sync /mnt
-  sleep 5
+  if [ "$profile" = custom ]; then
+    # Collect report metadata without running OS checks.
+    mkdir -p "$LOG_DIR/linux_dump"
+    dmidecode > "$LOG_DIR/linux_dump/dmidecode.txt" 2>&1
+  else
+    cd /usr/bin
+    ./linux_init.sh --mode acs
+    sleep 2
+    echo "Running Device Driver Matching Script"
+    ./device_driver_sr.sh > ${LOG_DIR}/linux_dump/device_driver.log
+    cd -
+    echo "Device Driver script run - Completed"
+    sync /mnt
+    sleep 5
+  fi
 
   # FWTS (SBBR) Execution
   echo "Executing FWTS for SBBR"
-  if [ "$automation_enabled" == "True" ] &&  [ "$fwts_enabled" == "False" ]; then
+  if ! suite_selected FWTS; then
     echo "********* FWTS is disabled in config file**************"
   else
     mkdir -p ${LOG_DIR}/fwts
@@ -139,9 +145,10 @@ if [ $ADDITIONAL_CMD_OPTION != "noacs" ]; then
       echo "Error: FWTS SMCCC kernel Driver is not found."
     fi
     echo "${SR_VERSION}" > ${LOG_DIR}/fwts/FWTSResults.log
-    if [ "$automation_enabled" == "False" ]; then
+    if [ "$custom_run" != "True" ]; then
       fwts  -r stdout -q --uefi-set-var-multiple=1 --uefi-get-mn-count-multiple=1 --sbbr aest cedt slit srat hmat pcct pdtt bgrt bert einj erst hest sdei nfit iort mpam ibft ras2 smccc >> ${LOG_DIR}/fwts/FWTSResults.log
     else
+      fwts_command=$(python3 "$config_parser" -fwts)
       $fwts_command -r stdout -q >> ${LOG_DIR}/fwts/FWTSResults.log
     fi
     sync /mnt
@@ -165,36 +172,35 @@ if [ $ADDITIONAL_CMD_OPTION != "noacs" ]; then
       echo "SBMR ACS in-band run is completed\n"
   }
 
-  # Run SBMR-ACS In-Band Tests 
-  if [ "$automation_enabled" == "True" ]; then
-    if [ "$sbmr_enabled" == "False" ]; then
-      echo "********* SBMR In-Band is disabled in config file**************"
-    else
-      run_sbmr_in_band
-      sync /mnt
-      sleep 3
-      echo "NOTE: This ACS image runs SBMR IN-BAND tests ONLY." 1>&2
-      echo "For SBMR OUT-OF-BAND tests, see: https://github.com/ARM-software/sbmr-acs.git" 1>&2
-    fi
-  else
-    echo "SBMR-ACS In-Band test is disabled by default, please enable in config file to run SBMR-ACS In-Band test"
+  if suite_selected SBMR-IB || suite_selected SBMR-OOB; then
+    sbmr_level=$(python3 "$config_parser" -sbmr_level)
+  fi
+  if suite_selected SBMR-IB; then
+    run_sbmr_in_band
+    sync /mnt
+    sleep 3
+  fi
+  if suite_selected SBMR-OOB || { [ "$profile" = legacy ] && suite_selected SBMR-IB; }; then
+    echo "Run ./run-sbmr-acs.sh oob${sbmr_level:+ --level $sbmr_level} on the external Linux host."
+    echo "Copy the contents of its logs directory to $LOG_DIR/sbmr/sbmr_out_of_band_logs/."
   fi
 
   # Linux BSA Execution
   echo "Running Linux BSA tests"
-  if [ "$automation_enabled" == "True" ] &&  [ "$bsa_enabled" == "False" ]; then
+  if ! suite_selected BSA; then
     echo "********* BSA is disabled in config file**************"
   else
     mkdir -p ${LOG_DIR}/linux
     if [ -f  /lib/modules/bsa_acs.ko ]; then
       insmod /lib/modules/bsa_acs.ko
       echo "${SR_VERSION}" > ${LOG_DIR}/linux/BsaResultsApp.log
-      if [ "$automation_enabled" == "False" ]; then
+      if [ "$custom_run" != "True" ]; then
         # based on previous certification/complaince inputs, side effects are seen
         # when bsa/sbsa test changes config of PCIe devices whose class code are
         # display port, mass storage, network controller...SKIP them
         /bin/bsa --skip-dp-nic-ms >> ${LOG_DIR}/linux/BsaResultsApp.log
       else
+        bsa_command=$(python3 "$config_parser" -bsa)
         echo "Running command $bsa_command --skip PCI_MM_03 --skip-dp-nic-ms"
         $bsa_command --skip PCI_MM_03 --skip-dp-nic-ms  >> ${LOG_DIR}/linux/BsaResultsApp.log
       fi
@@ -207,47 +213,29 @@ if [ $ADDITIONAL_CMD_OPTION != "noacs" ]; then
     fi
   fi
 
-  # Linux VBSA execution reuses the BSA application and kernel module.
-  echo "Running Linux VBSA tests"
-  if [ "$automation_enabled" == "True" ] && [ "$vbsa_enabled" == "False" ]; then
-    echo "********* VBSA is disabled in config file**************"
-  elif [ "$vbsa_enabled" == "True" ]; then
-    mkdir -p ${LOG_DIR}/linux
-    if [ -f /lib/modules/bsa_acs.ko ]; then
-      if ! grep -q '^bsa_acs ' /proc/modules; then
-        insmod /lib/modules/bsa_acs.ko
-      fi
-      echo "${SR_VERSION}" > ${LOG_DIR}/linux/VbsaResultsApp.log
-      echo "Running command $vbsa_command"
-      $vbsa_command >> ${LOG_DIR}/linux/VbsaResultsApp.log
-      dmesg | sed -n 'H; /PE_INFO/h; ${g;p;}' > ${LOG_DIR}/linux/VbsaResultsKernel.log
-      sync /mnt
-      sleep 5
-      echo "Linux VBSA test Execution - Completed"
-    else
-      echo "Error: BSA kernel Driver is not found. Linux VBSA tests cannot be run."
-    fi
+  if suite_selected VBSA; then
+    /usr/bin/vbsa.sh
   fi
 
   # Linux SBSA Execution
   echo "Running Linux SBSA tests"
-  if [ "$automation_enabled" == "True" ]; then
-    if [ "$sbsa_enabled" == "False" ]; then
-      echo "********* SBSA is disabled in config file**************"
-    else
-      mkdir -p ${LOG_DIR}/linux
-      if [ -f  /lib/modules/sbsa_acs.ko ]; then
-        insmod /lib/modules/sbsa_acs.ko
-        echo "${SR_VERSION}" > ${LOG_DIR}/linux/SbsaResultsApp.log
-        echo "Running command $sbsa_command --skip PCI_MM_03 --skip-dp-nic-ms"
-        $sbsa_command --skip PCI_MM_03 --skip-dp-nic-ms >> ${LOG_DIR}/linux/SbsaResultsApp.log
-        dmesg | sed -n 'H; /PE_INFO/h; ${g;p;}' > ${LOG_DIR}/linux/SbsaResultsKernel.log
-        sync /mnt
-        sleep 5
-        echo "Linux SBSA test Execution - Completed"
-      else
-        echo "Error: SBSA kernel Driver is not found. Linux SBSA tests cannot be run."
+  if suite_selected SBSA; then
+    mkdir -p ${LOG_DIR}/linux
+    if [ -f /lib/modules/sbsa_acs.ko ]; then
+      insmod /lib/modules/sbsa_acs.ko
+      echo "${SR_VERSION}" > ${LOG_DIR}/linux/SbsaResultsApp.log
+      sbsa_command=/bin/sbsa
+      if [ "$custom_run" = "True" ]; then
+        sbsa_command=$(python3 "$config_parser" -sbsa)
       fi
+      echo "Running command $sbsa_command --skip PCI_MM_03 --skip-dp-nic-ms"
+      $sbsa_command --skip PCI_MM_03 --skip-dp-nic-ms >> ${LOG_DIR}/linux/SbsaResultsApp.log
+      dmesg | sed -n 'H; /PE_INFO/h; ${g;p;}' > ${LOG_DIR}/linux/SbsaResultsKernel.log
+      sync /mnt
+      sleep 5
+      echo "Linux SBSA test Execution - Completed"
+    else
+      echo "Error: SBSA kernel Driver is not found. Linux SBSA tests cannot be run."
     fi
   else
     echo "SBSA test is disabled by default, please enable in config file to run Sbsa"
@@ -294,7 +282,9 @@ if [ $ADDITIONAL_CMD_OPTION != "noacs" ]; then
   sync /mnt
 
   # systemready scripts for os logs
-  if [ -d "/usr/bin/systemready-scripts" ]; then
+  if [ "$profile" = custom ]; then
+    echo "Skipping OS log checks for Custom run"
+  elif [ -d "/usr/bin/systemready-scripts" ]; then
     echo "Running systemready scripts "
     if [ -f "${LOG_DIR}/post-script/post-script.log" ]; then
       rm ${LOG_DIR}/post-script/post-script.log

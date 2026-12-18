@@ -16,7 +16,12 @@
 
 import configparser
 import argparse
+from pathlib import Path
 import sys
+
+# The log parser is beside this directory in the source tree and installed under /usr/bin on the image.
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "log_parser"), "/usr/bin/log_parser"]
+from run_profile import PRESETS, SUITE_OPTIONS, resolve_run_profile
 
 
 # Linux VBSA coverage runs through /bin/bsa, which accepts BSA rule IDs.
@@ -185,6 +190,7 @@ def main():
     parser.add_argument('-fwts', action='store_true', help='Process FWTS section')
     parser.add_argument('-automation', action='store_true', help='Process generic section')
 
+    parser.add_argument('--run-plan', action='store_true', help='Print the platform and effective suite selection')
     parser.add_argument('-automation_bsa_run', action='store_true', help='Check if BSA is enabled')
     parser.add_argument('-automation_sbsa_run', action='store_true', help='Check if SBSA is enabled')
     parser.add_argument('-automation_vbsa_run', action='store_true', help='Check if VBSA is enabled')
@@ -198,10 +204,22 @@ def main():
     args = parser.parse_args()
 
     config = read_config(args.config)
-    if not config:
-        return
+    if config is None:
+        parser.exit(1)
+    try:
+        run = resolve_run_profile(config)
+    except ValueError as exc:
+        parser.error(str(exc))
 
-    if args.bsa:
+    if args.run_plan:
+        if run is not None:
+            print(run.profile, *run.suites)
+        elif config.getboolean('AUTOMATION', 'config_enabled_for_automation_run', fallback=False):
+            print('legacy', *(suite for suite, option in SUITE_OPTIONS.items()
+                              if config.getboolean(*option, fallback=False)))
+        else:
+            print('legacy', *PRESETS['default'])
+    elif args.bsa:
         cmd = process_bsa(config)
         if cmd:
             print(' '.join(cmd))
@@ -218,7 +236,7 @@ def main():
         if cmd:
             print(' '.join(cmd))
     elif args.automation:
-        enabled = check_section_enable(config, 'AUTOMATION', 'config_enabled_for_automation_run')
+        enabled = run.custom if run else check_section_enable(config, 'AUTOMATION', 'config_enabled_for_automation_run')
         print(enabled)
     elif args.automation_bsa_run:
         enabled = check_section_enable(config, 'BSA', 'automation_bsa_run')

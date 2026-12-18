@@ -1,4 +1,12 @@
-# Modifying acs_run_config.ini to enable/disable various ACS test suites.
+# Choose which ACS suites to run
+
+Edit the `[AUTOMATION]` section of `acs_run_config.ini`:
+
+- Leave all three switches false for BSA, SCT, SCRT and FWTS.
+- For Server or Virtual, turn on just `server_run` or `virtual_run`. Individual suite switches do not change a preset.
+- For your own selection, turn on `custom_run` and enable only the suites you want. Both platform switches are ignored.
+
+The UEFI console prints the selected suites before tests start. See [Choosing a run](SystemReady_Execution_Environment_and_Config_Guide.md#choosing-a-run) for each suite list.
 
 ## Table of Contents
 
@@ -28,7 +36,7 @@
 
 - "sudo kpartx -a -v <image-path>"
 - "sudo mount /dev/mapper/<created-loop> /<mount-point>"
-- "cd /<mount-point>/"   "sudo vi acs_run_config.ini"  (edit acs_run_config.ini).
+- Edit `<mount-point>/acs_tests/config/acs_run_config.ini` on the boot partition.
 - "sudo umount /<mount-point>"
 - "sudo kpartx -d -v <image-path>"
 
@@ -40,8 +48,6 @@
 
 - Enter the path where ACS image is booted (eg: FS0://).
 
-- In uefi shell one can use edit command to edit the text file("edit acs_run_config.ini") press CTRL+s to save and ctrl+q to quit the editor.
-
-- To enable SBSA change the value of "SbsaRunEnabled = 1" save the file and rerun the ACS image.
+- On the mapped boot filesystem, run `edit \acs_tests\config\acs_run_config.ini`. Press Ctrl+S to save and Ctrl+Q to quit.
 
 ---

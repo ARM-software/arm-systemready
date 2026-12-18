@@ -38,6 +38,7 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE_DIR))
 
+from run_profile import read_run_profile
 from suite_registry import (
     expand_selected_suites,
     get_suite,
@@ -642,6 +643,11 @@ def run_os_tests(canonical, suite, execution, resolved, mode, json_dir):
 
 def run_suite(canonical, suite, execution, roots, mode, json_dir, direct_inputs=None):
     resolved = resolve_suite_inputs(canonical, execution, roots, direct_inputs)
+    if canonical in {"BSA", "SBSA"} and len(primary_inputs(resolved)) == 1:
+        # A positional file can have any name; only directory discovery identifies the missing source.
+        missing = "only one UEFI/Linux log supplied" if direct_inputs else (
+            "Linux log missing" if resolved["uefi"].exists else "UEFI log missing")
+        print(f"WARNING: {canonical}: {missing}; using the available log.", file=sys.stderr)
     handler = execution.get("handler")
     if handler == "os_tests":
         return run_os_tests(canonical, suite, execution, resolved, mode, json_dir)
@@ -819,7 +825,7 @@ def generate_acs_info(standalone, roots, args, json_dir):
     return acs_info
 
 
-def merge_results(mode, selected, test_category, json_files, output):
+def merge_results(mode, selected, test_category, json_files, output, run_config=None):
     command = [
         sys.executable,
         BASE_DIR / "merge_jsons.py",
@@ -829,6 +835,8 @@ def merge_results(mode, selected, test_category, json_files, output):
         output,
         *json_files,
     ]
+    if run_config:
+        command.extend(["--run-config", run_config])
     run_command("[SUMMARY] Merging selected suite JSON files", command, EXIT_REPORT)
     if not output.is_file():
         raise StandaloneError("Merge did not create merged_results.json.", EXIT_REPORT)
@@ -1011,6 +1019,8 @@ def prepare_output(output_path, roots, direct_inputs=()):
 
 def copy_run_configs(stage, args):
     config_sources = []
+    if args.run_config:
+        config_sources.append((Path(args.run_config), "acs_run_config.ini"))
     if args.acs_config:
         config_sources.append(
             (Path(args.acs_config), "acs_config_dt.txt" if args.mode == "DT" else "acs_config.txt")
@@ -1096,6 +1106,7 @@ def build_parser():
     )
     parser.add_argument("--suite", "--suites", action="append", nargs="+", dest="suites",
                         help="Selected suite names; repeat or use comma-separated values")
+    parser.add_argument("--run-config", help="SR execution configuration (defaults to the archived acs_run_config.ini)")
     parser.add_argument("--acs-config", "--acs_config", dest="acs_config")
     parser.add_argument("--system-config", "--system_config", dest="system_config")
     parser.add_argument("--waiver", "--waiver-json", "--waiver_json", dest="waiver")
@@ -1190,13 +1201,22 @@ def validate_cli_paths(args):
         lexical_absolute(args.output) if args.output else results / "acs_summary"
     )
 
+    if args.run_config and args.mode != "SR":
+        raise StandaloneError("--run-config requires --mode SR", EXIT_INPUT)
+    if results and args.mode == "SR" and not args.run_config:
+        archived_config = results / "acs_summary/config/acs_run_config.ini"
+        if archived_config.is_file():
+            args.run_config = str(archived_config)
     for label, value in (
+        ("Run config", args.run_config),
         ("ACS config", args.acs_config),
         ("system config", args.system_config),
         ("waiver", args.waiver),
     ):
         if value and not Path(value).expanduser().is_file():
             raise StandaloneError(f"{label} file does not exist: {value}", EXIT_INPUT)
+    if args.run_config:
+        args.run_config = str(Path(args.run_config).expanduser().resolve())
     if args.acs_config:
         args.acs_config = str(Path(args.acs_config).expanduser().resolve())
     if args.system_config:
@@ -1304,6 +1324,12 @@ def main():
         raise StandaloneError("No executable suites were selected.", EXIT_INPUT)
 
     execution_map = standalone["suite_execution"]
+    profile = None
+    if args.run_config:
+        try:
+            profile = read_run_profile(args.run_config)
+        except ValueError as error:
+            raise StandaloneError(str(error), EXIT_INPUT) from error
     direct_inputs = {}
     if flatten_values(args.input_logs):
         if len(selected) != 1:
@@ -1326,6 +1352,10 @@ def main():
             )
 
     outputs = parse_outputs(args.outputs, standalone.get("default_outputs", []))
+    parse_suites = selected
+    if profile and not args.doctor and (profile.custom or (args.results and "summary" in outputs)):
+        # Old files in this directory do not belong to the archived run.
+        parse_suites = [s for s in selected if profile.includes_result(s)]
     test_category = Path(args.test_category).expanduser().resolve() if args.test_category else (
         BASE_DIR / ("test_categoryDT.json" if args.mode == "DT" else "test_category.json")
     )
@@ -1338,7 +1368,7 @@ def main():
     validate_support_files(outputs, args.schema, args.waiver)
 
     modules = []
-    for canonical in selected:
+    for canonical in parse_suites:
         modules.extend(execution_map[canonical].get("json_dependencies", []))
     dependency_groups = standalone.get("dependency_modules", {})
     if "html" in outputs:
@@ -1400,7 +1430,7 @@ def main():
         results = []
         missing_suites = []
         not_runnable_suites = []
-        for canonical in selected:
+        for canonical in parse_suites:
             suite = get_suite(canonical, registry)
             try:
                 result = run_suite(
@@ -1466,7 +1496,8 @@ def main():
         if "summary" in outputs:
             acs_info = generate_acs_info(standalone, roots, args, json_dir)
             merged = json_dir / "merged_results.json"
-            merge_results(args.mode, selected, test_category, [acs_info, *raw_jsons], merged)
+            merge_results(args.mode, selected, test_category, [acs_info, *raw_jsons], merged,
+                          args.run_config)
             combined_html = generate_combined_summary(
                 results, roots, args, html_dir, merged, acs_info
             )

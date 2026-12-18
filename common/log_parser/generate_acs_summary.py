@@ -980,8 +980,9 @@ def read_overall_compliance_from_merged_json(merged_json_path):
         # Parse the overall result to extract mandatory and recommended details
         # Format: "Not Compliant : Mandatory - (not run: X; failed: Y) : Recommended - (not run: A; failed: B)"
         if "Mandatory -" in overall_result or "Recommended -" in overall_result:
-            # Split by " : " to get sections
-            sections = overall_result.split(" : ")
+            # Shorten the audit name only in the HTML SRS reasons, not in the stored verdict.
+            sections = re.sub(r"\bPCIE_OPTION_ROM_ARCH_AUDIT\b", "pcie_option_rom",
+                              overall_result, flags=re.IGNORECASE).split(" : ")
             for section in sections:
                 if section.startswith("Mandatory -"):
                     # Extract content within parentheses
@@ -1104,6 +1105,7 @@ def generate_html(system_info, acs_results_summary,
     if merged_json_path and os.path.isfile(merged_json_path):
         with open(merged_json_path, encoding="utf-8") as merged_file:
             merged_data = json.load(merged_file)
+    run_summary = merged_data.get("Suite_Name: acs_info", {}).get("ACS Results Summary", {})
     sources = [
         ("bsa_summary", "BSA", bsa_summary_content, "bsa_detailed.html", ("BSA",)),
         ("vbsa_summary", "VBSA", vbsa_summary_content, "vbsa_detailed.html", ("VBSA",)),
@@ -1315,8 +1317,11 @@ def generate_html(system_info, acs_results_summary,
                         <th>Date</th>
                         <td>{{ acs_results_summary.get('Date', 'Unknown') }}</td>
                     </tr>
+                    {% if run_summary.get('Run profile') %}
+                    <tr><th><strong>Run profile</strong></th><td><strong>{{ ('default' if run_summary['Run profile'] in ('automated', 'embedded') else run_summary['Run profile']) | capitalize | e }} run</strong></td></tr>
+                    {% endif %}
                     <tr>
-                        <th rowspan="3">SRS requirements compliance results</th>
+                        <th rowspan="3">SRS requirements compliance results{% if run_summary.get('Run profile') == 'custom' %} (selected suites only){% endif %}</th>
                         <td style="
                             color:
                             {% if 'Not Compliant' in acs_results_summary.get('Overall Compliance Results', '') %}
@@ -1483,6 +1488,7 @@ def generate_html(system_info, acs_results_summary,
         system_info=system_info,
         acs_results_summary=acs_results_summary,
         summary_cards=summary_cards,
+        run_summary=run_summary,
     )
 
     html_output = enhance_html_report(html_output, page_type="acs-summary")

@@ -83,12 +83,12 @@ for %b in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then
             FS%b:\acs_tests\bbr\SCT\Stallforkey.efi 10
             if %lasterror% == 0 then
                 acs_tests\parser\parser.nsh
-                acs_tests\parser\Parser.efi -automation
-                goto DoneParser
-            else
-                acs_tests\parser\Parser.efi -automation
-                goto DoneParser
             endif
+            acs_tests\parser\Parser.efi -automation
+            if not %lasterror% == 0 then
+                exit /b %lasterror%
+            endif
+            goto DoneParser
         else
             echo "Config file not found at acs_tests/config/acs_run_config.ini"
         endif

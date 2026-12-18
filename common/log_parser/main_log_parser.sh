@@ -44,7 +44,7 @@ done
 
 # Check for required arguments
 if [ $# -lt 1 ]; then
-    echo "Usage: $0 <acs_results_directory> [acs_config.txt] [system_config.txt] [waiver.json]"
+    echo "Usage: $0 <acs_results_directory> [acs_config.txt] [system_config.txt] [waiver.json] [acs_run_config.ini]"
     exit 1
 fi
 
@@ -97,6 +97,35 @@ JSONS_DIR="$ACS_SUMMARY_DIR/acs_jsons"
 mkdir -p "$ACS_SUMMARY_DIR"
 mkdir -p "$JSONS_DIR"
 
+RUN_PROFILE=""
+RUN_SUITES=()
+MERGE_PROFILE_ARGS=()
+if [ "$YOCTO_FLAG_PRESENT" -eq 0 ]; then
+    archived_config_relpath="acs_summary/config/acs_run_config.ini"
+    archived_config="$LOGS_PATH/$archived_config_relpath"
+    run_config=${5:-"$archived_config"}
+    if [ -n "${5:-}" ] || [ -f "$run_config" ]; then
+        [ -r "$run_config" ] || { echo "ERROR: Cannot read $run_config" >&2; exit 1; }
+        resolved=$(python3 "$SCRIPTS_PATH/run_profile.py" "$run_config") || exit 1
+        read -r RUN_PROFILE remaining_suites <<< "$resolved"
+        read -ra RUN_SUITES <<< "$remaining_suites"
+        profile_label=${RUN_PROFILE:+" (${RUN_PROFILE^} run)"}
+        if [ ! "$run_config" -ef "$archived_config" ]; then
+            archive_note="This saves the config for future replays."
+            if [ -e "$archived_config" ]; then
+                archive_note="This replaces the archived config and will be used for future replays."
+            fi
+            mkdir -p "$ACS_SUMMARY_DIR/config" && cp "$run_config" "$archived_config" || exit 1
+            printf 'INFO: Using %s%s. %s\n' "$run_config" "$profile_label" "$archive_note"
+        else
+            printf 'INFO: Using archived config %s%s.\n' "$archived_config_relpath" "$profile_label"
+        fi
+        if [ -n "$RUN_PROFILE" ]; then
+            MERGE_PROFILE_ARGS=(--run-config "$archived_config")
+        fi
+    fi
+fi
+
 #echo "Gathering ACS info into acs_info.txt and acs_info.json..."
 IPMITOOL_LOG="$LOGS_PATH/linux_dump/ipmitool.txt"
 PSCI_KERNEL_LOG="$LOGS_PATH/linux_tools/psci/psci_kernel.log"
@@ -144,6 +173,19 @@ check_file() {
     return 0
 }
 
+# Use the execution plan archived with the logs. Files left over from an
+# unselected suite must not count towards the current selection.
+suite_selected() {
+    [ -z "$RUN_PROFILE" ] || [[ " ${RUN_SUITES[*]} " == *" $1 "* ]]
+}
+
+check_suite_input() {
+    local path=$1 suite=$2 requirement=${3:-}
+    suite_selected "$suite" || return 1
+    [ -n "$RUN_PROFILE" ] && requirement=M
+    check_file "$path" "$requirement"
+}
+
 # print missing json
 print_missing_json() {
     local debug=0
@@ -186,82 +228,49 @@ SBMR_OOB_PROCESSED=0
 VBSA_PROCESSED=0
 
 ################################################################################
-# BSA PARSING
-################################################################################
-BSA_LOG="$LOGS_PATH/uefi/BsaResults.log"
-BSA_KERNEL_LOG="$LOGS_PATH/linux_acs/bsa_acs_app/BsaResultsKernel.log"
-if [ ! -f "$BSA_KERNEL_LOG" ]; then
-    BSA_KERNEL_LOG="$LOGS_PATH/linux/BsaResultsKernel.log"
-fi
+# Either UEFI or Linux is sufficient; a missing counterpart is only a warning.
+parse_arch_suite() {
+    local suite=$1 name=$2 requirement=$3 kernel uefi output
+    local -a inputs=()
+    suite_selected "$suite" || return 1
+    uefi="$LOGS_PATH/uefi/${name}Results.log"
+    kernel="$LOGS_PATH/linux/${name}ResultsKernel.log"
+    local alternate="$LOGS_PATH/linux_acs/${suite,,}_acs_app/${name}ResultsKernel.log"
+    if [[ "$suite" != SBSA && -f "$alternate" ]]; then
+        kernel="$alternate"
+    fi
+    output="$JSONS_DIR/${suite,,}.json"
+    if [[ -f "$uefi" || -f "$kernel" ]]; then
+        requirement=""
+    elif [ -n "$RUN_PROFILE" ]; then
+        requirement=M
+    fi
+    check_file "$uefi" "$requirement" && inputs+=("$uefi")
+    check_file "$kernel" "$requirement" && inputs+=("$kernel")
+    [ ${#inputs[@]} -gt 0 ] || return 1
+    if ! python3 "$SCRIPTS_PATH/bsa/logs_to_json.py" "${inputs[@]}" "$output"; then
+        echo -e "${RED}ERROR: $suite logs parsing to json failed.${NC}"
+        return 1
+    fi
+    apply_waivers "$suite" "$output"
+    python3 "$SCRIPTS_PATH/bsa/json_to_html.py" "$output" "$HTMLS_DIR/${suite,,}_detailed.html" "$HTMLS_DIR/${suite,,}_summary.html"
+    return 0
+}
+
 BSA_JSON="$JSONS_DIR/bsa.json"
-BSA_LOGS=()
-
-if [ $YOCTO_FLAG_PRESENT -eq 0 ]; then
-    if check_file "$BSA_LOG" "M"; then
-        BSA_LOGS+=("$BSA_LOG")
-    fi
-    if check_file "$BSA_KERNEL_LOG" "M"; then
-        BSA_LOGS+=("$BSA_KERNEL_LOG")
-    fi
+SBSA_JSON="$JSONS_DIR/sbsa.json"
+if [ "$YOCTO_FLAG_PRESENT" -eq 1 ]; then
+    parse_arch_suite BSA Bsa "" && BSA_PROCESSED=1
 else
-    if check_file "$BSA_LOG"; then
-        BSA_LOGS+=("$BSA_LOG")
-    fi
-    if check_file "$BSA_KERNEL_LOG"; then
-        BSA_LOGS+=("$BSA_KERNEL_LOG")
-    fi
-fi
-
-if [ ${#BSA_LOGS[@]} -gt 0 ]; then
-    BSA_PROCESSED=1
-    python3 "$SCRIPTS_PATH/bsa/logs_to_json.py" "${BSA_LOGS[@]}" "$BSA_JSON"
-    if [ $? -ne 0 ]; then
-        BSA_PROCESSED=0
-        echo -e "${RED}ERROR: BSA logs parsing to json failed.${NC}"
-    else
-        apply_waivers "BSA" "$BSA_JSON"
-        python3 "$SCRIPTS_PATH/bsa/json_to_html.py" "$BSA_JSON" "$HTMLS_DIR/bsa_detailed.html" "$HTMLS_DIR/bsa_summary.html"
-    fi
-fi
-
-################################################################################
-# SBSA PARSING (if YOCTO_FLAG not present)
-################################################################################
-if [ $YOCTO_FLAG_PRESENT -eq 0 ]; then
-    SBSA_LOG="$LOGS_PATH/uefi/SbsaResults.log"
-    SBSA_KERNEL_LOG="$LOGS_PATH/linux/SbsaResultsKernel.log"
-    SBSA_JSON="$JSONS_DIR/sbsa.json"
-    SBSA_LOGS=()
-
-    SbsaRunEnabled=$(grep -E '^SbsaRunEnabled=' "/mnt/acs_tests/config/acs_run_config.ini" 2>/dev/null | cut -d'=' -f2)
-    SbsaRunEnabled=${SbsaRunEnabled:-0}  # Default to 0 if empty
-    if [ "$SbsaRunEnabled" -eq 1 ]; then
-        if check_file "$SBSA_LOG" "M"; then
-            SBSA_LOGS+=("$SBSA_LOG")
-        fi
-        if check_file "$SBSA_KERNEL_LOG" "M"; then
-            SBSA_LOGS+=("$SBSA_KERNEL_LOG")
-        fi
-    else
-        if check_file "$SBSA_LOG"; then
-            SBSA_LOGS+=("$SBSA_LOG")
-        fi
-        if check_file "$SBSA_KERNEL_LOG"; then
-            SBSA_LOGS+=("$SBSA_KERNEL_LOG")
+    parse_arch_suite BSA Bsa M && BSA_PROCESSED=1
+    sbsa_requirement=""
+    if [ -z "$RUN_PROFILE" ]; then
+        SbsaRunEnabled=$(grep -E '^SbsaRunEnabled=' "/mnt/acs_tests/config/acs_run_config.ini" 2>/dev/null | cut -d'=' -f2)
+        if [ "${SbsaRunEnabled:-0}" -eq 1 ]; then
+            sbsa_requirement=M
         fi
     fi
-
-    if [ ${#SBSA_LOGS[@]} -gt 0 ]; then
-        SBSA_PROCESSED=1
-        python3 "$SCRIPTS_PATH/bsa/logs_to_json.py" "${SBSA_LOGS[@]}" "$SBSA_JSON"
-        if [ $? -ne 0 ]; then
-            SBSA_PROCESSED=0
-            echo -e "${RED}ERROR: SBSA logs parsing to json failed.${NC}"
-        else
-            apply_waivers "SBSA" "$SBSA_JSON"
-            python3 "$SCRIPTS_PATH/bsa/json_to_html.py" "$SBSA_JSON" "$HTMLS_DIR/sbsa_detailed.html" "$HTMLS_DIR/sbsa_summary.html"
-        fi
-    fi
+    parse_arch_suite SBSA Sbsa "$sbsa_requirement" && SBSA_PROCESSED=1
 fi
 
 ################################################################################
@@ -269,7 +278,7 @@ fi
 ################################################################################
 FWTS_LOG="$LOGS_PATH/fwts/FWTSResults.log"
 FWTS_JSON="$JSONS_DIR/fwts.json"
-if check_file "$FWTS_LOG" "M"; then
+if check_suite_input "$FWTS_LOG" FWTS "M"; then
     FWTS_PROCESSED=1
     python3 "$SCRIPTS_PATH/bbr/fwts/logs_to_json.py" "$FWTS_LOG" "$FWTS_JSON"
     if [ $? -ne 0 ]; then
@@ -289,7 +298,7 @@ SCT_JSON="$JSONS_DIR/sct.json"
 EDK2_PARSER_LOG="$LOGS_PATH/edk2-test-parser/edk2-test-parser.log"
 EDK2_PARSER_JSON="$JSONS_DIR/edk2_test_parser.json"
 
-if check_file "$SCT_LOG" "M"; then
+if check_suite_input "$SCT_LOG" SCT "M"; then
     SCT_PROCESSED=1
     # EDK2 Log Parsing: Process the edk2-test-parser.log
     if check_file "$EDK2_PARSER_LOG"; then
@@ -310,7 +319,7 @@ fi
 ################################################################################
 BBSR_FWTS_LOG="$LOGS_PATH/bbsr/fwts/FWTSResults.log"
 BBSR_FWTS_JSON="$JSONS_DIR/bbsr_fwts.json"
-if check_file "$BBSR_FWTS_LOG"; then
+if check_suite_input "$BBSR_FWTS_LOG" BBSR-FWTS; then
     BBSR_FWTS_PROCESSED=1
     python3 "$SCRIPTS_PATH/bbr/fwts/logs_to_json.py" "$BBSR_FWTS_LOG" "$BBSR_FWTS_JSON"
     apply_waivers "BBSR-FWTS" "$BBSR_FWTS_JSON"
@@ -326,7 +335,7 @@ BBSR_EDK2_PARSER_LOG="$LOGS_PATH/edk2-test-parser/edk2-test-parser-bbsr.log"
 BBSR_EDK2_PARSER_JSON="$JSONS_DIR/edk2_test_parser-bbsr.json"
 
 
-if check_file "$BBSR_SCT_LOG"; then
+if check_suite_input "$BBSR_SCT_LOG" BBSR-SCT; then
     BBSR_SCT_PROCESSED=1
 
     if [ $YOCTO_FLAG_PRESENT -eq 1 ]; then
@@ -346,7 +355,7 @@ fi
 ################################################################################
 BBSR_TPM_LOG="$LOGS_PATH/bbsr/tpm2/verify_tpm_measurements.log"
 BBSR_TPM_JSON="$JSONS_DIR/bbsr_tpm.json"
-if check_file "$BBSR_TPM_LOG"; then
+if check_suite_input "$BBSR_TPM_LOG" BBSR-TPM; then
     BBSR_TPM_PROCESSED=1
     python3 "$SCRIPTS_PATH/bbr/tpm/logs_to_json.py" "$BBSR_TPM_LOG" "$BBSR_TPM_JSON"
     apply_waivers "BBSR-TPM" "$BBSR_TPM_JSON"
@@ -432,7 +441,7 @@ if [ "$YOCTO_FLAG_PRESENT" -eq 0 ]; then
     SBMR_OOB_PROCESSED=0
 
     # Parse IB
-    if check_file "$SBMR_IB_XML" "M"; then
+    if check_suite_input "$SBMR_IB_XML" SBMR-IB "M"; then
         SBMR_IB_PROCESSED=1
         python3 "$SCRIPTS_PATH/sbmr/logs_to_json.py" "$SBMR_IB_XML" "$SBMR_IB_JSON"
         if [ $? -ne 0 ]; then
@@ -444,7 +453,7 @@ if [ "$YOCTO_FLAG_PRESENT" -eq 0 ]; then
     fi
 
     # Parse OOB
-    if check_file "$SBMR_OOB_XML" "M"; then
+    if check_suite_input "$SBMR_OOB_XML" SBMR-OOB "M"; then
         SBMR_OOB_PROCESSED=1
         python3 "$SCRIPTS_PATH/sbmr/logs_to_json.py" "$SBMR_OOB_XML" "$SBMR_OOB_JSON"
         if [ $? -ne 0 ]; then
@@ -698,7 +707,7 @@ if [ $YOCTO_FLAG_PRESENT -eq 1 ]; then
 fi
 
 # 13) SR-only PCIe Option ROM architecture audit
-if [ $YOCTO_FLAG_PRESENT -eq 0 ]; then
+if [ $YOCTO_FLAG_PRESENT -eq 0 ] && [ "$RUN_PROFILE" != custom ]; then
     PCIE_OPTION_ROM_AUDIT_LOG="$LOGS_PATH/uefi_dump/PcieOptionRomArchAudit.log"
     PCIE_OPTION_ROM_AUDIT_JSON="$JSONS_DIR/pcie_option_rom_arch_audit.json"
     if check_file "$PCIE_OPTION_ROM_AUDIT_LOG"; then
@@ -780,7 +789,7 @@ if [ $YOCTO_FLAG_PRESENT -eq 1 ]; then
     fi
 fi
 
-if [ $YOCTO_FLAG_PRESENT -eq 0 ]; then
+if [ $YOCTO_FLAG_PRESENT -eq 0 ] && [ "$RUN_PROFILE" != custom ]; then
     OS_LOGS_PATH="$(dirname "$LOGS_PATH")/os-logs"
     OS_JSONS_DIR="$JSONS_DIR"
     mkdir -p "$OS_JSONS_DIR"
@@ -824,20 +833,12 @@ VBSA_LOGS=()
 # Do not reuse VBSA reports from an earlier run if its logs are now absent or invalid.
 rm -f "$VBSA_JSON" "$HTMLS_DIR/vbsa_detailed.html" "$HTMLS_DIR/vbsa_summary.html"
 
-if [ $YOCTO_FLAG_PRESENT -eq 0 ]; then
-    if check_file "$VBSA_LOG" "M"; then
-        VBSA_LOGS+=("$VBSA_LOG")
-    fi
-    if check_file "$VBSA_KERNEL_LOG" "M"; then
-        VBSA_LOGS+=("$VBSA_KERNEL_LOG")
-    fi
-else
-    if check_file "$VBSA_LOG"; then
-        VBSA_LOGS+=("$VBSA_LOG")
-    fi
-    if check_file "$VBSA_KERNEL_LOG"; then
-        VBSA_LOGS+=("$VBSA_KERNEL_LOG")
-    fi
+if suite_selected VBSA; then
+    vbsa_requirement=""
+    [ "$YOCTO_FLAG_PRESENT" -eq 0 ] && vbsa_requirement=M
+    for vbsa_input in "$VBSA_LOG" "$VBSA_KERNEL_LOG"; do
+        check_file "$vbsa_input" "$vbsa_requirement" && VBSA_LOGS+=("$vbsa_input")
+    done
 fi
 
 if [ ${#VBSA_LOGS[@]} -eq 2 ]; then
@@ -888,7 +889,7 @@ else
 fi
 
 # Add BSA
-if [ -f "$BSA_JSON" ]; then
+if suite_selected BSA && [ -f "$BSA_JSON" ]; then
     JSON_FILES+=("$BSA_JSON")
 else
     print_missing_json "bsa.json"
@@ -902,14 +903,14 @@ elif [ $SBSA_PROCESSED -eq 1 ]; then
 fi
 
 # FWTS
-if [ -f "$FWTS_JSON" ]; then
+if suite_selected FWTS && [ -f "$FWTS_JSON" ]; then
     JSON_FILES+=("$FWTS_JSON")
 else
     print_missing_json "fwts.json"
 fi
 
 # SCT
-if [ -f "$SCT_JSON" ]; then
+if suite_selected SCT && [ -f "$SCT_JSON" ]; then
     JSON_FILES+=("$SCT_JSON")
 else
     print_missing_json "sct.json"
@@ -997,7 +998,7 @@ if [ ${#JSON_FILES[@]} -gt 0 ]; then
         --registry "$SCRIPTS_PATH/suite_registry.json" \
         --test-category "$test_category" \
         "${JSON_FILES[@]}"
-    python3 "$SCRIPTS_PATH/merge_jsons.py" "$MERGED_JSON" "${JSON_FILES[@]}"
+    python3 "$SCRIPTS_PATH/merge_jsons.py" "${MERGE_PROFILE_ARGS[@]}" "$MERGED_JSON" "${JSON_FILES[@]}"
     echo "ACS Merged JSON: $MERGED_JSON"
 else
     echo "No JSON files to merge."

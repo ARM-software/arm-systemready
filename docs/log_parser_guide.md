@@ -250,7 +250,8 @@ Run from `common/log_parser`:
   <acs_results_directory> \
   [acs_config] \
   [system_config] \
-  [waiver_json]
+  [waiver_json] \
+  [acs_run_config.ini]
 ```
 
 Square brackets mean optional. Do not type the brackets.
@@ -268,6 +269,13 @@ Square brackets mean optional. Do not type the brackets.
 | 2 | ACS config | Adds ACS metadata to the summary |
 | 3 | System config | Adds system metadata to the summary |
 | 4 | Waiver JSON | Applies approved waivers |
+| 5 | SR run config | Defaults to `acs_summary/config/acs_run_config.ini` under the results directory. An explicit INI is saved there for future replays. The parser prints which INI it used. |
+
+The standalone equivalent is `--run-config PATH`. Both parsers use the archived INI when available. For a profiled SR run, the report adds **Run profile** to the existing SRS and BBSR results. Without profile flags, vBSA logs alone do not identify a virtual run. A standalone report filtered with `--suite` covers only the requested suites; it is not a full platform report.
+
+For example, `--suite BSA` on a Virtual archive reports **Not run**: the Virtual preset selected vBSA, not BSA.
+
+For BSA and SBSA, either a UEFI log or a Linux log is enough. If one is missing, the parser warns and uses the other. vBSA requires both logs.
 
 Because these arguments are positional, keep their order. To provide a waiver
 without configs, pass empty placeholders for positions 2 and 3.

@@ -203,9 +203,7 @@ This image comprise of single FAT file system partition recognized by UEFI: <br 
  - **Linux Boot** : This option will boot the ACS Linux kernel and run the default Linux tool (linux debug dump, fwts, linux bsa, linux sbsa (if selected))
    - noacs command line parameter: Edit the Linux Boot grub menu option and add **noacs** at the end of Linux Boot grub menu option, to boot into ACS Linux kernel without running the default Linux test suites.
    - initcall_blacklist=psci_checker command line parameter: Edit the Linux Boot grub menu option and add **initcall_blacklist=psci_checker** to skip default linux psci_checker tool.
- - **SystemReady band ACS (Automation)** : This is **default** option and will run the automated compliance
-   - UEFI compliance run - SCT, BSA UEFI, SBSA UEFI (if selected)
-   - Boots to Linux and run Linux compliance run - SBMR IB, FWTS, BSA Linux, SBSA Linux (if selected)
+ - **SystemReady band ACS (Automation)**: The default GRUB entry reads `acs_run_config.ini`. The UEFI console shows the run name and selected suites before the tests start.
  - **UEFI Execution Environment** : This option is introduced to manually run the selective UEFI test suites like SCT, BSA and SBSA with desired configuration.
  - **Linux Execution Environment** : This option is introduced to manually run the selective Linux test suites like FWTS, BSA and SBSA with desired configuration
    For more details on the Execution Environment and acs run config, refer to the [SystemReady_Execution_Environment_and_Config_Guide](../docs/SystemReady_Execution_Environment_and_Config_Guide.md)
@@ -217,9 +215,7 @@ This image comprise of single FAT file system partition recognized by UEFI: <br 
 ### ACS configs file
 - **acs_config.txt**: The file specifies the ARM specification version that the ACS tool suite complies with, and this information is included in the **System_Information** table of the **ACS_Summary.html** report.
 
-- **acs_run_config.ini**: This file is used to manage the execution of various ACS test suites and supports passing parameters to them. <br />
-
-  Please refer to [SystemReady_Execution_Environment_and_Config_Guide](../docs/SystemReady_Execution_Environment_and_Config_Guide.md) on details of modifying the config file.
+- **acs_run_config.ini**: Leave all three `[AUTOMATION]` switches off to run BSA, SCT, SCRT and FWTS. Turn on only `server_run` or only `virtual_run` for its preset. To pick suites individually, turn on `custom_run`; it ignores both platform switches. See [Choosing a run](../docs/SystemReady_Execution_Environment_and_Config_Guide.md#choosing-a-run) for the suite lists.
  
 - **system_config.txt**: The file is used to collect below system information which is required for **ACS_Summary.html** report, It is recommned to fill this information before running the ACS image for complaince.
    - FW source code: Unknown

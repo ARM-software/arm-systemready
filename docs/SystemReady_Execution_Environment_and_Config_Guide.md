@@ -16,101 +16,27 @@ The configuration file is an INI-style file located at a predefined path in the 
 - **Linux**: `/mnt/acs_tests/config/acs_run_config.ini`
 - **UEFI**: `fsx:\acs_tests\config\acs_run_config.ini`
 
-### Sample Configuration File
+See the [shipped acs_run_config.ini](../common/config/acs_run_config.ini) for all suite switches and their defaults, including `automation_vbsa_run` under `[VBSA]`.
 
-```ini
-[AUTOMATION]
-# This variable determines whether the automation run utilizes this configuration file.
-config_enabled_for_automation_run = false
+### Choosing a run
 
-[SCT]
-# This variable Enable/Disable SCT run(Valid values true or false).
-automation_sct_run = true
-# Valid value is Sequence file.
-sct_sequence_file = SBBR.seq
+Set the three switches under `[AUTOMATION]`. Before tests start, the UEFI console
+prints the run name and `INFO: Selected suites:` so you can confirm your choice.
 
-[SCRT]
-# This variable Enable/Disable SCRT run(Valid values true or false).
-automation_scrt_run = true
+| custom_run | server_run | virtual_run | Selected suites |
+|---|---|---|---|
+| true | ignored | ignored | Only the enabled suites; BSA and vBSA can both be selected. |
+| false | false | false | BSA, SCT, SCRT and FWTS. |
+| false | true | false | BSA, SBSA, SCT, SCRT, FWTS, SBMR-IB, SBMR-OOB, BBSR-SCT, BBSR-FWTS and BBSR-TPM. |
+| false | false | true | Virtual: vBSA, SCT, SCRT and FWTS. |
+| false | true | true | Invalid: no suites run. |
 
-[BSA]
-# This variable Enable/Disable BSA run(Valid values true or false).
-automation_bsa_run = true
-# Valid values PE, GIC, SMMU, MEM_MAP, PERIPHERAL, TIMER, WATCHDOG, PCIE, POWER_WAKEUP.
-bsa_modules = 
-# Valid values are 1
-bsa_level = 1
-# Add selected rules to run here.
-bsa_select_rules = 
-# Add rules which you want to skip here.
-bsa_skip_rules = 
-# Default value 
-bsa_verbose = 3
+Default, Server and Virtual runs also launch the standalone PCIe Option ROM audit if its UEFI app is present. Custom runs skip the audit; it has no individual suite switch.
 
-[SBSA]
-# This variable Enable/Disable SBSA run(Valid values true or false).
-automation_sbsa_run = false
-# Valid values PE, GIC, SMMU, MEM_MAP, PERIPHERAL, TIMER, WATCHDOG, PCIE,
-# POWER_WAKEUP, ETE, GPU, MPAM, RAS, PMU
-sbsa_modules = 
-# Valid values are 3,4,5,6,7,8.
-sbsa_level = 4
-# Add selected rules to run here.
-sbsa_select_rules = 
-# Add rules which you want to skip here.
-sbsa_skip_rules = S_L3_01
-# valid values 1,2,3,4,5
-sbsa_verbose = 3
+In Custom mode, the SRS verdict covers only the suites you enable, not full platform compliance. Unselected suites and OS checks do not count. For example, selecting only BSA makes BSA the only suite that must pass.
 
-[FWTS]
-# This variable Enable/Disable FWTS run(Valid values true or false).
-automation_fwts_run = true
-# Add modules to run in FWTS command, the modules needs to be seperated by space
-fwts_modules = --uefi-set-var-multiple=1 --uefi-get-mn-count-multiple=1 --sbbr aest cedt slit srat hmat pcct pdtt bgrt bert einj erst hest sdei nfit iort mpam ibft ras2 smccc
-
-[BBSR_SCT]
-# This variable Enable/Disable BBSR_SCT run(Valid values true or false).
-automation_bbsr_sct_run = false
-# Valid value is Sequence file.
-bbsr_sct_sequence_file = BBSR.seq
-
-[BBSR_FWTS]
-# This variable Enable/Disable BBSR_FWTS run(Valid values true or false).
-automation_bbsr_fwts_run = false
-
-[BBSR_TPM]
-# This variable Enable/Disable BBSR_TPM run(Valid values true or false).
-automation_bbsr_tpm_run = false
-
-[SBMR]
-# This variable Enable/Disable SBMR in-band run(Valid values true or false).
-automation_sbmr_in_band_run = false
-```
----
-
-### Behavior Details for Config-Based Automation
-
-This section explains how the automation run behaves based on the `config_enabled_for_automation_run` flag in the configuration file.
-
----
-
-### Configuration variable: `config_enabled_for_automation_run`
-
-This flag controls whether the automation run should follow the instructions in the configuration file or use the default behavior.
-
-```ini
-[AUTOMATION]
-config_enabled_for_automation_run = true
-or
-config_enabled_for_automation_run = false
-```
-
-### Behavior Matrix
-
-| config_enabled_for_automation_run |         Behavior        |
-|----------------------------------|----------|
-| `true` | - ✅ Configuration file is **read and parsed**. <br> - ✅ **Only test suites explicitly enabled** in the config will be run. <br> - ✅ Command-line parameters (like sequence files, modules, skip lists) are constructed from config values. <br> - ❌ Test suites with `false` skipped. |
-| `false` | - ⚠️ Configuration file is **ignored**. <br> - ✅ All test suites run using the **default full-flow** logic. <br> - ✅ Suitable for exhaustive platform testing. <br> - ❌ No selective filtering based on config. |
+Use the existing BBSR boot entry to run the extension; selecting Server does not reboot into it automatically.
+Run SBMR-OOB on a separate host and collect its logs in `acs_results/sbmr/sbmr_out_of_band_logs/`.
 
 
 ### Flow Diagram (Conceptual)
@@ -127,14 +53,14 @@ config_enabled_for_automation_run = false
               |
               v
 +-----------------------------------------------+
-| Is config_enabled_for_automation_run = true ? |
+| Is custom_run true?                           |
 +----------------------+------------------------+
        YES              |           NO
         |               |           |
         v               |           v
 +--------------------------+   +----------------------------+
-| Parse individual test    |   | Ignore config file         |
-| suite flags and options  |   | Run all test suites        |
+| Parse individual test    |   | Read server/virtual flags  |
+| suite flags and options  |   | Run the selected preset    |
 +--------------------------+   +----------------------------+
         |                                   |
         v                                   v
@@ -173,14 +99,14 @@ Set Virtual Address Map
 
 When selecting **SystemReady band ACS (Automation)**, the following behavior occurs:
 
-1. A **timer** is initiated. **if no key pressed**  The system **ignores the config file** and runs **all test suites** in the legacy manner.
+1. A **timer** is initiated. If no key is pressed, ACS uses the configuration already on the image.
 2. During this timer period, if the user **presses any key**, the system will:
    - Launch the `Parser.efi` application.
    - Allow the user to **view, edit, and update** the configuration file.
 3. On exiting `Parser.efi`:
-   - The system checks the flag `config_enabled_for_automation_run`.
+   - The system checks the flag `custom_run`.
    - If `true`: The automation runs only **enabled test suites** based on config parameters (commands are generated from config).
-   - If `false`: The system **ignores the config file** and runs **all test suites** in the legacy manner.
+   - If `false`: The system runs the selected preset using default suite commands.
 
 ---
 

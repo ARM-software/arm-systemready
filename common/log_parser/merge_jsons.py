@@ -29,6 +29,7 @@ from suite_registry import (
     requirement_table,
     selected_requirement_keys,
 )
+from run_profile import SUITE_OPTIONS, read_run_profile
 
 # Define color codes
 RED = "\033[91m"
@@ -321,9 +322,10 @@ def recursive_sort(obj):
     else:
         return obj
 
-def merge_json_files(json_files, output_file):
+def merge_json_files(json_files, output_file, profile=None):
     merged_results = {}
     suite_fail_data = {}
+    has_filtered_evidence = False
 
     # We'll store the "acs_info" data in acs_info_data (if found)
     acs_info_path = None
@@ -476,6 +478,9 @@ def merge_json_files(json_files, output_file):
             section_name = "Suite_Name: Unknown"
             suite_key    = "Unknown"
 
+        if profile and not profile.includes_result(suite_key):
+            continue
+
         # If 'data' is a dict with 'test_results' list, unify it
         if (isinstance(data, dict)
             and "test_results" in data
@@ -484,6 +489,13 @@ def merge_json_files(json_files, output_file):
             data_list = data["test_results"]
         else:
             data_list = data
+
+        if profile and profile.custom and not (isinstance(data_list, list) and any(
+            isinstance(row, dict) and (row.get("testcases") or row.get("subtests") or
+                any(case.get("subtests") for case in row.get("Test_cases", []) if isinstance(case, dict)))
+            for row in data_list
+        )):
+            continue  # An empty selected suite is missing evidence, not a pass.
 
 
         ########################################################################
@@ -503,6 +515,13 @@ def merge_json_files(json_files, output_file):
         }
         if lookup_suite_key in standalone_aliases or lookup_suite_key.startswith("os_"):
             lookup_suite_key = "standalone"
+        if (profile and _SELECTED_SUITE_FILTER and suite_matches_selected_filter(suite_key)
+                and isinstance(data_list, list) and data_list):
+            # An empty suite or a Standalone totals row is not a test result.
+            if suite_key.lower() not in standalone_aliases or any(
+                isinstance(row, dict) and "Test_case" in row for row in data_list
+            ):
+                has_filtered_evidence = True
         # The TPM event-log report is represented by the Measured boot log row
         # under BBSR-Standalone in test_categoryDT.json.
         if lookup_suite_key == "bbsr-tpm":
@@ -577,6 +596,14 @@ def merge_json_files(json_files, output_file):
             }
     # --- ensure labels use the right Mandatory/Recommended tags for this mode ---
     base_table = DT_SRS_SCOPE_TABLE if DT_OR_SR_MODE == "DT" else SR_SRS_SCOPE_TABLE
+    custom = profile is not None and profile.custom
+    if custom:
+        base_table = [(n, "EM" if r == "EM" else "M") for n, r in base_table if n in profile.suites]
+    elif profile:
+        # A virtual preset uses vBSA instead of BSA; custom adds vBSA only if selected.
+        base_table = [(n, r) for n, r in base_table
+                      if not (n == "BSA" and profile.profile == "virtual")
+                      and not (n == "VBSA" and n not in profile.suites)]
     if _SELECTED_SUITE_FILTER is not None:
         base_table = [(n, r) for (n, r) in base_table if suite_matches_selected_filter(n)]
 
@@ -585,18 +612,13 @@ def merge_json_files(json_files, output_file):
 
     # Step 3) Compute *per-suite* and overall compliance
     # Base mandatory set
-    if DT_OR_SR_MODE == "DT":
-        mandatory_suites = set(base_table)
-        present = set(suite_fail_data.keys())
-    else:
-        mandatory_suites = set(base_table)
-        present = set(suite_fail_data.keys())
-
-        # Always consider SBSA mandatory if present (your existing rule)
-        promote = {"SBSA"} if "SBSA" in present else set()
-
-        # if either SBMR-IB or SBMR-OOB is present, promote BOTH to mandatory
-        if {"SBMR-IB", "SBMR-OOB"} & present:
+    mandatory_suites = set(base_table)
+    if DT_OR_SR_MODE == "SR" and not custom:
+        # A known selection also makes a missing server suite mandatory.
+        # Archives without a profile retain the original log-based promotion.
+        server_suites = set(profile.suites) if profile else set(suite_fail_data)
+        promote = {"SBSA"} if "SBSA" in server_suites else set()
+        if {"SBMR-IB", "SBMR-OOB"} & server_suites:
             promote.update({"SBMR-IB", "SBMR-OOB"})
         for n in promote:
             _REQUIREMENT_MAP[n] = "M"
@@ -610,14 +632,21 @@ def merge_json_files(json_files, output_file):
     recommended_missing_list = []
     recommended_non_waived_list = []
 
-    if acs_info_data and isinstance(acs_info_data, dict):
+    if profile:
+        acs_results_summary["Run profile"] = profile.profile
+    elif acs_info_data and isinstance(acs_info_data, dict):
         acs_results_summary = acs_info_data.get("ACS Results Summary", {})
     else:
         acs_results_summary = merged_results["Suite_Name: acs_info"].get("ACS Results Summary", {})
 
+    if DT_OR_SR_MODE == "DT":
+        acs_results_summary.pop("Run profile", None)
     clear_band_compliance_labels(acs_results_summary)
 
     for suite_name, requirement in mandatory_suites:
+        if custom:
+            # Keep BBSR's Extension label, but require every selected suite for this run.
+            requirement = "M"
         report_suite_name = get_report_suite_name(suite_name)
         if suite_name not in suite_fail_data:
             label = compliance_label(suite_name)
@@ -730,13 +759,23 @@ def merge_json_files(json_files, output_file):
 
         if reason_parts:
             overall_comp += f" : {' : '.join(reason_parts)}"
-    elif overall_comp == "Compliant with waivers":
-        pass
+    elif overall_comp == "Compliant" and profile and _SELECTED_SUITE_FILTER and not has_filtered_evidence:
+        if _SELECTED_SUITE_FILTER <= SUITE_OPTIONS.keys() - profile.suites:
+            requested = ", ".join(sorted(_SELECTED_SUITE_FILTER))
+            verb = "was" if len(_SELECTED_SUITE_FILTER) == 1 else "were"
+            overall_comp = f"Not run — {requested} {verb} not selected for this {profile.profile.title()} run."
+        else:
+            overall_comp = "Not run — no test results for the requested suites."
 
+    if custom and not profile.suites:
+        overall_comp = "Not run — no suites selected for this Custom run."
+    elif custom and "SCRT" in profile.suites and _SELECTED_SUITE_FILTER is None and overall_comp.startswith("Compliant"):
+        # SCRT can run, but the parser does not produce a standalone SCRT verdict.
+        overall_comp = "Not assessed — no suite verdict available for selected SCRT."
     acs_results_summary["Overall Compliance Result"] = overall_comp
     if overall_comp.startswith("Not Compliant"):
         print(f"\n{RED}SRS requirements compliance result: {overall_comp}{RESET}\n")
-    elif overall_comp.startswith("Compliant with waivers"):
+    elif overall_comp.startswith(("Compliant with waivers", "Not run", "Not assessed")):
         print(f"\n{YELLOW}SRS requirements compliance result: {overall_comp}{RESET}\n")
     else:
         print(f"\n{GREEN}SRS requirements compliance result: {overall_comp}{RESET}\n")
@@ -757,7 +796,7 @@ def merge_json_files(json_files, output_file):
 
     # --- handle BBSR result ---
     def _is_missing(val: str) -> bool:
-        return (not val) or val.lower().startswith("not run")
+        return (not val) or val.lower().startswith("not run") or val.lower() == "not compliant: not run"
 
     _no_bbsr_logs = all(_is_missing(x) for x in (bbsr_tpm, bbsr_fwts, bbsr_sct))
     if not bbsr_selected:
@@ -776,7 +815,7 @@ def merge_json_files(json_files, output_file):
             ("BBSR-SCT", bbsr_sct),
         ]:
             low = (comp_str or "").lower()
-            if low.startswith("not run"):
+            if low.startswith("not run") or (custom and _is_missing(low)):
                 missing_list_bbsr.append(label)
             elif low.startswith("not compliant: failed"):
                 non_waived_list_bbsr.append(label)
@@ -883,6 +922,7 @@ def main():
                         help="Explicit parser mode used for compliance and test category selection")
     parser.add_argument("--selected-suites", default="",
                         help="Comma-separated suite names to include in compliance reporting")
+    parser.add_argument("--run-config", help="Archived SR configuration for the run being assessed")
     parser.add_argument("--test-category", default="",
                         help="Explicit test category JSON path; defaults to the bundled mode-specific file")
     parser.add_argument("output_file", help="Output merged JSON file")
@@ -895,7 +935,13 @@ def main():
     selected_suites = [s.strip() for s in args.selected_suites.split(",") if s.strip()]
     _SELECTED_SUITE_FILTER = build_selected_suite_filter(selected_suites)
 
-    merge_json_files(args.json_files, args.output_file)
+    if args.run_config and (args.mode != "SR" or not Path(args.run_config).is_file()):
+        parser.error("--run-config requires SR mode and an existing configuration file")
+    try:
+        profile = read_run_profile(args.run_config) if args.run_config else None
+    except ValueError as exc:
+        parser.error(str(exc))
+    merge_json_files(args.json_files, args.output_file, profile)
 
 if __name__ == "__main__":
     main()

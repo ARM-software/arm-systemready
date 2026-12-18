@@ -1202,6 +1202,7 @@ SUMMARY_PAGE = r"""<!doctype html>
 <section class="acs-results-summary"><h2>ACS Results Summary</h2><table><tbody>
   <tr><th>Band</th><td>SystemReady band</td></tr>
   <tr><th>Date</th><td>2026-08-30 12:34:56</td></tr>
+  <tr><th><strong>Run profile</strong></th><td><strong>Default run</strong></td></tr>
   <tr><th>Build identifier</th><td>build-abcdefghijklmnopqrstuvwxyz-0123456789-ABCDEFGHIJKLMNOPQRSTUVWXYZ</td></tr>
   <tr><th rowspan="3">SRS requirements compliance results</th><td>Not Compliant</td></tr>
   <tr><td><strong>Mandatory:</strong> failed: BSA</td></tr>
@@ -1396,8 +1397,13 @@ window.addEventListener("load", function () {
           ).join(" / ");
       }
     ).join(" | ");
+    var profile = resultCards[0].querySelector(".acs-overview-run-profile dd strong");
+    var infoValue = document.querySelector(".acs-information-field dd");
+    expect(profile && getComputedStyle(profile).color === getComputedStyle(infoValue).color &&
+      getComputedStyle(profile).fontSize === getComputedStyle(infoValue).fontSize,
+      "Run profile must be as legible as a system information value");
     expect(dateText === "Date=2026-08-30 12:34:56" &&
-      metaText === "Build identifier=build-abcdefghijklmnopqrstuvwxyz-0123456789-ABCDEFGHIJKLMNOPQRSTUVWXYZ" &&
+      metaText === "Run profile=Default run | Build identifier=build-abcdefghijklmnopqrstuvwxyz-0123456789-ABCDEFGHIJKLMNOPQRSTUVWXYZ" &&
       resultCards[0].getAttribute("data-acs-duplicate-band-omitted") === "true" &&
       (!resultCards[0].querySelector(".acs-overview-result-meta dt") ||
         resultCards[0].querySelector(".acs-overview-result-meta dt").textContent.indexOf("Band") < 0) &&
