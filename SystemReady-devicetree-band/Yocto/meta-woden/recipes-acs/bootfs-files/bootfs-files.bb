@@ -9,6 +9,7 @@ S = "${WORKDIR}"
 SRC_URI = " file://bsa.nsh \
             file://pfdi.nsh \
             file://debug_dump.nsh \
+            file://standalone_uefi.nsh \
             file://startup.nsh \
             file://pingtest.nsh \
             file://https_boot.nsh \
@@ -32,6 +33,7 @@ do_deploy() {
    cp bsa.nsh ${DEPLOYDIR}/
    cp pfdi.nsh ${DEPLOYDIR}/
    cp debug_dump.nsh ${DEPLOYDIR}/
+   cp standalone_uefi.nsh ${DEPLOYDIR}/
    cp startup.nsh ${DEPLOYDIR}/
    cp pingtest.nsh ${DEPLOYDIR}/
    cp https_boot.nsh ${DEPLOYDIR}/
