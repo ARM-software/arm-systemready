@@ -26,6 +26,7 @@ EXTRA_IMAGEDEPENDS += "bsa-acs \
                        ledge-efi \
                        update-vars \
                        uefi-dump \
+                       ffa-compliance-test \
                        ebbr-sct \
                        bootfs-files \
                        pfdi-acs \
@@ -41,6 +42,7 @@ IMAGE_EFI_BOOT_FILES += "Bsa.efi;acs_tests/bsa/Bsa.efi \
                          bsa_dt.flag;acs_tests/bsa/bsa_dt.flag \
                          yocto_image.flag \
                          debug_dump.nsh;acs_tests/debug/debug_dump.nsh \
+                         standalone_uefi.nsh;acs_tests/app/standalone_uefi.nsh \
                          startup.nsh;EFI/BOOT/startup.nsh \
                          acs_config.txt;acs_tests/config/acs_config.txt \
                          system_config.txt;acs_tests/config/system_config.txt \
@@ -49,6 +51,7 @@ IMAGE_EFI_BOOT_FILES += "Bsa.efi;acs_tests/bsa/Bsa.efi \
                          CapsuleApp.efi;acs_tests/app/CapsuleApp.efi \
                          UpdateVars.efi;acs_tests/app/UpdateVars.efi \
                          UefiDump.efi;acs_tests/app/UefiDump.efi \
+                         FfaComplianceTest.efi;acs_tests/app/FfaComplianceTest.efi \
                          Shell.efi;EFI/BOOT/Shell.efi \
 "
 SYSTEMREADY_COMMIT_LOG ?= "${TOPDIR}/../recipes-acs/bootfs-files/files/systemready-commit.log"
@@ -83,6 +86,10 @@ do_sign_images() {
 
     if [ -f DO_SIGN/acs_tests/app/UefiDump.efi ]; then
         sbsign --key $TEST_DB1_KEY --cert $TEST_DB1_CRT DO_SIGN/acs_tests/app/UefiDump.efi --output DO_SIGN/acs_tests/app/UefiDump.efi
+    fi
+
+    if [ -f DO_SIGN/acs_tests/app/FfaComplianceTest.efi ]; then
+        sbsign --key $TEST_DB1_KEY --cert $TEST_DB1_CRT DO_SIGN/acs_tests/app/FfaComplianceTest.efi --output DO_SIGN/acs_tests/app/FfaComplianceTest.efi
     fi
 
     echo "Signing images complete."

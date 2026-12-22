@@ -139,6 +139,7 @@ copy_recipes()
     mkdir $TOP_DIR/meta-woden/recipes-acs/bootfs-files/files
     cp $COMMON_DIR_PATH/uefi_scripts/*.nsh $TOP_DIR/meta-woden/recipes-acs/bootfs-files/files/.
     mv $TOP_DIR/meta-woden/recipes-acs/bootfs-files/files/startup_dt.nsh $TOP_DIR/meta-woden/recipes-acs/bootfs-files/files/startup.nsh
+    mv $TOP_DIR/meta-woden/recipes-acs/bootfs-files/files/standalone_uefi_dt.nsh $TOP_DIR/meta-woden/recipes-acs/bootfs-files/files/standalone_uefi.nsh
     cp $COMMON_DIR_PATH/config/*.txt $TOP_DIR/meta-woden/recipes-acs/bootfs-files/files/.
 
     echo "SystemReady DT ACS" >> "$SYSTEMREADY_COMMIT_LOG"

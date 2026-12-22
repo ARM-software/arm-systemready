@@ -126,29 +126,6 @@ for %i in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then
 endfor
 :DoneSCT
 
-# Run the Capsule dump
-for %e in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then
-    if exist FS%e:\acs_results_template\acs_results then
-        FS%e:
-        cd FS%e:\acs_results_template\acs_results
-        if not exist app_output then
-            mkdir app_output
-        endif
-        cd app_output
-        if exist CapsuleApp_FMP_protocol_info.log and exist CapsuleApp_ESRT_table_info.log then
-            echo "CapsuleApp already run"
-        else
-            if exist FS%e:\acs_tests\app\CapsuleApp.efi then
-                echo "Running capsule app dump "
-                FS%e:\acs_tests\app\CapsuleApp.efi -P > CapsuleApp_FMP_protocol_info.log
-                FS%e:\acs_tests\app\CapsuleApp.efi -E > CapsuleApp_ESRT_table_info.log
-                goto DoneApp
-            endif
-        endif
-    endif
-endfor
-:DoneApp
-
 # Run the DebugDump 
 for %p in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then
     if exist FS%p:\acs_tests\debug\debug_dump.nsh then
@@ -159,6 +136,17 @@ for %p in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then
     endif
 endfor
 :DoneDebug
+
+# Run the standalone UEFI applications
+for %p in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then
+    if exist FS%p:\acs_tests\app\standalone_uefi.nsh then
+        echo " "
+        echo "Running standalone UEFI applications"
+        FS%p:\acs_tests\app\standalone_uefi.nsh
+        goto DoneStandaloneUefi
+    endif
+endfor
+:DoneStandaloneUefi
 
 # Run the BSA test
 for %j in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then

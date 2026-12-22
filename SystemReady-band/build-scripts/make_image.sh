@@ -35,6 +35,7 @@ VBSA_CONFIG_FILE=${TOP_DIR}/uefi_scripts/vbsa.nsh
 SBSA_CONFIG_FILE=${TOP_DIR}/uefi_scripts/sbsa.nsh
 BBR_CONFIG_FILE=${TOP_DIR}/uefi_scripts/bbr.nsh
 DEBUG_CONFIG_FILE=${TOP_DIR}/uefi_scripts/debug_dump.nsh
+STANDALONE_UEFI_FILE=${TOP_DIR}/uefi_scripts/standalone_uefi.nsh
 ACS_CONFIG_FILE=${TOP_DIR}/build-scripts/config/acs_config.txt
 SYSTEM_CONFIG_FILE=${TOP_DIR}/build-scripts/config/system_config.txt
 SYSTEMREADY_COMMIT_FILE=${TOP_DIR}/output/systemready-commit.log
@@ -60,6 +61,7 @@ create_cfgfiles ()
     mcopy -i  $fatpart_name -o ${VBSA_CONFIG_FILE}    ::/acs_tests/vbsa/
     mcopy -i  $fatpart_name -o ${SBSA_CONFIG_FILE}    ::/acs_tests/bsa/sbsa
     mcopy -i  $fatpart_name -o ${DEBUG_CONFIG_FILE}   ::/acs_tests/debug/
+    mcopy -i  $fatpart_name -o ${STANDALONE_UEFI_FILE} ::/acs_tests/app/
     mcopy -i  $fatpart_name -o ${ACS_CONFIG_FILE}     ::/acs_tests/config/
     mcopy -i  $fatpart_name -o ${SYSTEM_CONFIG_FILE}  ::/acs_tests/config/
     mcopy -i  $fatpart_name -o ${ACS_RUN_CONFIG_FILE}  ::/acs_tests/config/

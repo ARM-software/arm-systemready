@@ -127,8 +127,10 @@ This image comprises of 2 FAT file system partition recognized by UEFI: <br />
 │   ├── app
 │   │   ├── capsule_update.nsh
 │   │   ├── CapsuleApp.efi
+│   │   ├── FfaComplianceTest.efi
 │   │   ├── https_boot.nsh
 │   │   ├── ledge.efi
+│   │   ├── standalone_uefi.nsh
 │   │   ├── UpdateVars.efi
 │   │   └── UefiDump.efi
 │   ├── bbr
@@ -175,7 +177,8 @@ This image comprises of 2 FAT file system partition recognized by UEFI: <br />
   - grub.cfg - grub config file
   - startup.nsh - uefi automation run startup file
 - acs_tests contains executable files and configs related for test suites
-  - app directory contains CapsuleApp.efi and UefiDump.efi
+  - app directory contains CapsuleApp.efi, UefiDump.efi, FfaComplianceTest.efi, and standalone_uefi.nsh
+  - app/standalone_uefi.nsh runs the CapsuleApp information dump, EBBR profile table dump, and FF-A compliance check after the debug dump, including when the debug dump is skipped. CapsuleApp logs are written to acs_results_template/acs_results/app_output. The EBBR and FF-A logs are written to acs_results_template/acs_results/uefi_dump/ebbr_profile_table.log and FfaComplianceTest.log.
   - app/capsule_update.nsh is uefi script for capsule update
   - bbr directory contains SCT related binaries and sequence files
   - bbsr-keys contains cryptographic keys for secure boot and testing secure firmware updates
