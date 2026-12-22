@@ -33,21 +33,22 @@ for %y in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then
     if exist FS%y:\acs_tests\parser\Parser.efi then
         if exist FS%y:\acs_tests\config\acs_run_config.ini then
             FS%y:
+            cd FS%y:\
             echo "Config File content"
             echo " "
             echo " "
-            type acs_tests\config\acs_run_config.ini
+            type FS%y:\acs_tests\config\acs_run_config.ini
             echo " "
             echo " "
             echo "Press any key to modify the Config file"
             echo "If no key is pressed then default configurations"
-            FS%y:acs_tests\bbr\SCT\Stallforkey.efi 10
+            FS%y:\acs_tests\bbr\SCT\Stallforkey.efi 10
             if %lasterror% == 0 then
-                acs_tests\parser\parser.nsh
-                acs_tests\parser\Parser.efi -automation
+                FS%y:\acs_tests\parser\parser.nsh
+                FS%y:\acs_tests\parser\Parser.efi -automation
                 goto DoneParser
             else
-                acs_tests\parser\Parser.efi -automation
+                FS%y:\acs_tests\parser\Parser.efi -automation
                 goto DoneParser
             endif
         else
@@ -111,11 +112,11 @@ endfor
 :DoneDebug
 
 # Run the standalone UEFI applications
-for %p in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then
-    if exist FS%p:\acs_tests\app\standalone_uefi.nsh then
+for %u in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then
+    if exist FS%u:\acs_tests\app\standalone_uefi.nsh then
         echo " "
         echo "Running standalone UEFI applications"
-        FS%p:\acs_tests\app\standalone_uefi.nsh
+        FS%u:\acs_tests\app\standalone_uefi.nsh
         goto DoneStandaloneUefi
     endif
 endfor
