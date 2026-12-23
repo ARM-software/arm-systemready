@@ -515,6 +515,10 @@ def main():
             # 2) For each test in test_results, compute columns_used
             for test in test_results:
                 subtests = test.get("subtests", [])
+                if test.get("Test_case") == "ffa":
+                    test["Test_case"] = "FFA Compliance Test"
+                    for number, subtest in enumerate(subtests, 1):
+                        subtest["sub_Test_Number"] = str(number)
                 test["columns_used"] = detect_columns_used(subtests)
 
             test_results_list.append(test_results)

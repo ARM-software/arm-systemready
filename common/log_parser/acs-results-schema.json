@@ -1809,6 +1809,9 @@
         },
         "Suite_Name: Mandatory  : SBSA_compliance": {
           "type": "string"
+        },
+        "Suite_Name: Mandatory  : FFA_compliance": {
+          "type": "string"
         }
       },
       "allOf": [
@@ -1849,7 +1852,8 @@
               "Suite_Name: Conditional-Mandatory  : PFDI_compliance",
               "Suite_Name: Extension  : BBSR-FWTS_compliance",
               "Suite_Name: Extension  : BBSR-SCT_compliance",
-              "Suite_Name: Extension  : BBSR-TPM_compliance"
+              "Suite_Name: Extension  : BBSR-TPM_compliance",
+              "Suite_Name: Mandatory  : FFA_compliance"
             ],
             "not": {
               "anyOf": [

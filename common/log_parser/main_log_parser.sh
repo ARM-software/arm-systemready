@@ -713,6 +713,21 @@ if [ $YOCTO_FLAG_PRESENT -eq 0 ]; then
     fi
 fi
 
+# 14) DT-only FF-A version compatibility
+if [ $YOCTO_FLAG_PRESENT -eq 1 ]; then
+    FFA_LOG="$LOGS_PATH/uefi_dump/FfaComplianceTest.log"
+    FFA_JSON="$JSONS_DIR/ffa.json"
+    rm -f "$FFA_JSON"
+    if check_file "$FFA_LOG" "M"; then
+        if python3 "$SCRIPTS_PATH/standalone_tests/logs_to_json.py" "$FFA_LOG" "$FFA_JSON"; then
+            Standalone_JSONS+=("$FFA_JSON")
+            apply_waivers "Standalone" "$FFA_JSON"
+        else
+            echo -e "${RED}ERROR: FF-A log parsing to json failed.${NC}"
+        fi
+    fi
+fi
+
 # Now generate a single STANDALONE HTML
 if [ ${#Standalone_JSONS[@]} -gt 0 ]; then
     Standalone_PROCESSED=1

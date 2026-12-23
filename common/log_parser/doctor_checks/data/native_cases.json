@@ -1876,6 +1876,37 @@
           ]
         }
       }
+    },
+    {
+      "name": "dt_ffa_inconclusive",
+      "mode": "DT",
+      "suites": ["FFA"],
+      "files": {
+        "results/uefi_dump/FfaComplianceTest.log": "Running EBBR FF-A Version Compatibility Test\n[INCONCLUSIVE] FFA001: NOT_SUPPORTED: FF-A detection is inconclusive.\nFFA_REASON: IMPLEMENTATION_NOT_CONFIRMED\nSkipping further FF-A compliance tests.\nTests passed: 0; failed: 0; inconclusive: 1\nFFA_RESULT: INCONCLUSIVE\n"
+      },
+      "raw": {
+        "ffa.json": {
+          "destination": "Suite_Name: Standalone",
+          "assertions": [
+            {"path": ["suite_summary", "total_skipped"], "value": 1},
+            {"path": ["test_results", 0, "Test_case"], "value": "ffa"},
+            {
+              "path": ["test_results", 0, "subtests", 0, "sub_test_result", "skip_reasons", 0],
+              "value": "INCONCLUSIVE: NOT_SUPPORTED: FF-A detection is inconclusive. (IMPLEMENTATION_NOT_CONFIRMED)"
+            }
+          ],
+          "records": [
+            {
+              "path": ["test_results", 0, "subtests", 0],
+              "fields": {
+                "sub_Test_Number": "FFA001",
+                "sub_Test_Description": "Check firmware compatibility with FF-A caller version 1.2.",
+                "sub_test_result": {"PASSED": 0, "FAILED": 0, "SKIPPED": 1, "ABORTED": 0, "WARNINGS": 0}
+              }
+            }
+          ]
+        }
+      }
     }
   ]
 }

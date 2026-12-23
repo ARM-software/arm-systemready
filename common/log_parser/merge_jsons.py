@@ -472,6 +472,11 @@ def merge_json_files(json_files, output_file):
         elif "POST_SCRIPT" in fn:
             section_name = "Suite_Name: POST_SCRIPT"
             suite_key    = "POST_SCRIPT"
+        elif fn == "FFA.JSON":
+            if DT_OR_SR_MODE != "DT":
+                continue
+            section_name = "Suite_Name: FF-A"
+            suite_key    = "FFA"
         else:
             section_name = "Suite_Name: Unknown"
             suite_key    = "Unknown"
@@ -499,7 +504,7 @@ def merge_json_files(json_files, output_file):
             "read_write_check_blk_devices", "spin_table_check",
             "psci", "capsule update", "network_boot", "smbios",
             "runtime_dev_map", "reserved_memory_map", "dtb_alignment",
-            "pcie_option_rom_arch_audit"
+            "pcie_option_rom_arch_audit", "ffa"
         }
         if lookup_suite_key in standalone_aliases or lookup_suite_key.startswith("os_"):
             lookup_suite_key = "standalone"
@@ -848,6 +853,7 @@ def merge_json_files(json_files, output_file):
         "Suite_Name: Reserved Memory Map": "Suite_Name: Standalone",
         "Suite_Name: DTB Alignment": "Suite_Name: Standalone",
         "Suite_Name: PcieOptionRomArchAudit": "Suite_Name: Standalone",
+        "Suite_Name: FF-A": "Suite_Name: Standalone",
     }
 
     def _entry_to_list(entry):

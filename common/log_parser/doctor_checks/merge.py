@@ -72,6 +72,7 @@ EXPECTED_REQUIREMENTS = {
     "RESERVED-MEMORY-MAP": {"DT": "M"},
     "DTB-ALIGNMENT": {"DT": "M"},
     "PCIE-OPTION-ROM-ARCH-AUDIT": {"SR": "R"},
+    "FFA": {"DT": "M"},
 }
 
 

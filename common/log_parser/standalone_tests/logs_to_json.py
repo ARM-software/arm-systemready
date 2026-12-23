@@ -95,6 +95,11 @@ test_suite_mapping = {
             "image for the platform."
         )
     },
+    "ffa": {
+        "Test_suite": "FF-A Version Compatibility Test",
+        "Test_suite_description": "FF-A version compatibility under EBBR 2.4.0 section 3.2.2",
+        "Test_case_description": "Check firmware compatibility with FF-A caller version 1.2."
+    },
 }
 
 def create_subtest(subtest_number, description, status, reason=""):
@@ -2017,6 +2022,58 @@ def parse_pcie_option_rom_arch_audit_log(log_data):
     return {"test_results": test_results, "suite_summary": suite_summary}
 
 
+FFA_BANNER = "Running EBBR FF-A Version Compatibility Test"
+FFA_REASONS = {
+    "PASSED": {"COMPATIBLE_VERSION"},
+    "FAILED": {"INCOMPATIBLE_MAJOR_VERSION", "INCOMPATIBLE_MINOR_VERSION",
+               "VERSION_NOT_SUPPORTED", "ACCESS_DENIED", "INVALID_RESPONSE"},
+    "INCONCLUSIVE": {"IMPLEMENTATION_NOT_CONFIRMED", "IMPLEMENTATION_ABSENT",
+                     "FDT_NOT_AVAILABLE", "CONDUIT_UNAVAILABLE", "EXCEPTION_LEVEL_UNSUITABLE"},
+}
+
+
+def parse_ffa_log(log_content):
+    """Require one complete execution of the only supported check, FFA001."""
+    if log_content.count(FFA_BANNER) != 1:
+        raise ValueError("Expected exactly one FF-A version test execution.")
+    checks = re.findall(r"^[ \t]*(?:\[[^\]\n]+\][ \t]*)?FFA\d+.*$", log_content, re.M)
+    reasons = re.findall(r"^FFA_REASON: (.*)$", log_content, re.M)
+    counts = re.findall(r"^Tests passed: (\d+); failed: (\d+); inconclusive: (\d+)$", log_content, re.M)
+    outcomes = re.findall(r"^FFA_RESULT: (.*)$", log_content, re.M)
+    if not len(checks) == len(reasons) == len(counts) == len(outcomes) == 1:
+        raise ValueError("Incomplete or duplicate FF-A version test results.")
+    check = re.fullmatch(r"\[(\w+)\] FFA001: (.+)", checks[0].strip())
+    if not check or check[1] not in FFA_REASONS:
+        raise ValueError("Unsupported FF-A test record.")
+    outcome, message = check.groups()
+    if reasons[0] not in FFA_REASONS[outcome]:
+        raise ValueError("FFA_REASON disagrees with FFA001.")
+    expected = tuple(int(outcome == key) for key in ("PASSED", "FAILED", "INCONCLUSIVE"))
+    if outcomes[0] != outcome or tuple(map(int, counts[0])) != expected:
+        raise ValueError("FF-A summary disagrees with FFA001.")
+
+    mapping = test_suite_mapping["ffa"]
+    status = "SKIPPED" if outcome == "INCONCLUSIVE" else outcome
+    reason = f"{message} ({reasons[0]})"
+    if outcome == "INCONCLUSIVE":
+        reason = f"{outcome}: {reason}"
+    subtest = create_subtest("FFA001", mapping["Test_case_description"], status, reason)
+    _remove_empty_reason_lists(subtest)
+    summary = {
+        "total_passed": 0, "total_failed": 0, "total_skipped": 0,
+        "total_aborted": 0, "total_warnings": 0, "total_failed_with_waiver": 0,
+    }
+    update_suite_summary(summary, status)
+    result = {
+        **mapping,
+        "Test_case": "ffa",
+        "test_result": status,
+        "subtests": [subtest],
+        "test_suite_summary": summary.copy(),
+    }
+    return {"test_results": [result], "suite_summary": summary}
+
+
 def parse_single_log(log_file_path):
     # Try UTF-8 → fallback to UTF-16 → fallback to binary-safe ignore
     try:
@@ -2058,6 +2115,8 @@ def parse_single_log(log_file_path):
         return  parse_resv_mem_map(log_data)
     elif re.search(r'Starting DTB alignment test', log_content):
         return parse_dtb_alignment(log_data)
+    elif FFA_BANNER in log_content:
+        return parse_ffa_log(log_content)
     else:
         raise ValueError("Unknown or unsupported standalone log format.")
 

@@ -573,6 +573,7 @@ def validate_json_output(canonical, path):
         raise StandaloneError(
             f"{canonical}: generated JSON has no test_results list: {path}", EXIT_PARSE
         )
+    return data["test_results"]
 
 
 def apply_waiver(canonical, suite, json_file, waiver, test_category):
@@ -701,7 +702,12 @@ def run_suite(canonical, suite, execution, roots, mode, json_dir, direct_inputs=
             f"(parser status {return_code}).",
             EXIT_PARSE,
         )
-    validate_json_output(canonical, output)
+    entries = validate_json_output(canonical, output)
+    if handler == "standalone_single" and any(
+        (entry.get("Test_case") == "ffa") != (canonical == "FFA")
+        for entry in entries if isinstance(entry, dict)
+    ):
+        raise StandaloneError(f"{canonical}: FF-A log does not match the selected suite.", EXIT_PARSE)
     result.json_files.append(output)
     return result
 
