@@ -884,15 +884,16 @@ class NativeContractTests(unittest.TestCase):
                          "b6a8a78d1fef3d6e41d2d2aec94006e0a9263c8c")
         self.assertNotIn("compliance", self.data["scenarios"][1])
 
-    def test_bundled_fixture_covers_all_32_routes(self):
-        """Check bundled fixture covers all 32 routes."""
-        self.assertEqual(native.coverage_issues(self.registry, self.data["scenarios"]), [])
+    def test_bundled_fixture_covers_all_routes(self):
+        """Check bundled fixtures cover all registered suite and mode combinations."""
         routes = {(name, case["mode"])
                   for case in self.data["scenarios"]
                   for name in case["suites"]}
-        self.assertEqual(len(routes), 32)
         self.assertIn(("PCIE-OPTION-ROM-ARCH-AUDIT", "SR"), routes)
         self.assertNotIn(("PCIE-OPTION-ROM-ARCH-AUDIT", "DT"), routes)
+        self.assertIn(("FFA", "DT"), routes)
+        self.assertNotIn(("FFA", "SR"), routes)
+        self.assertEqual(native.coverage_issues(self.registry, self.data["scenarios"]), [])
 
     def test_pcie_native_fixtures_keep_independent_pass_fail_skip_answers(self):
         """Check PCIE native fixtures keep independent pass fail skip answers."""
@@ -2355,6 +2356,51 @@ class CategoryProvenanceTests(unittest.TestCase):
         manifest_path.unlink()
         manifest_path.symlink_to(self.source)
         self.assertIn("escapes", policy.category_provenance(self.report, "SR")["message"])
+
+
+class FfaTests(unittest.TestCase):
+    """Check FF-A result consistency and the displayed skip reason."""
+
+    def test_ffa_records(self):
+        from standalone_tests.logs_to_json import parse_ffa_log
+
+        passed = ("Running EBBR FF-A Version Compatibility Test\n"
+                  "[PASSED] FFA001: Compatible version.\nFFA_REASON: COMPATIBLE_VERSION\n"
+                  "Tests passed: 1; failed: 0; inconclusive: 0\nFFA_RESULT: PASSED\n")
+        failed = ("Running EBBR FF-A Version Compatibility Test\n"
+                  "[FAILED] FFA001: Incompatible version.\nFFA_REASON: INCOMPATIBLE_MINOR_VERSION\n"
+                  "Tests passed: 0; failed: 1; inconclusive: 0\nFFA_RESULT: FAILED\n")
+        self.assertEqual(parse_ffa_log(passed)["suite_summary"]["total_passed"], 1)
+        self.assertEqual(parse_ffa_log(failed)["suite_summary"]["total_failed"], 1)
+        for log in (passed.split("Tests passed:")[0], passed + passed, failed + passed,
+                    passed + "[FAILED] FFA001: Duplicate.\n", passed + "[FAILED] FFA002: Extra.\n",
+                    passed.replace("COMPATIBLE_VERSION", "INCOMPATIBLE_MINOR_VERSION"),
+                    passed.replace("FFA_RESULT: PASSED", "FFA_RESULT: FAILED"),
+                    passed.replace("passed: 1", "passed: 0")):
+            with self.subTest(log=log), self.assertRaises(ValueError):
+                parse_ffa_log(log)
+
+    def test_ffa_skip_reason(self):
+        case = next(c for c in native.load_json(native.DATA_FILE)["scenarios"]
+                    if c["name"] == "dt_ffa_inconclusive")
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name, content in case["files"].items():
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content, encoding="utf-8")
+            out = root / "report"
+            subprocess.run(["bash", doctor.BASE_DIR / "main_log_parser.sh", "--standalone",
+                            "--mode", "DT", "--suite", "FFA", "--input-log", root / "results",
+                            "--output", out, "--outputs", "json,html"], check=True)
+            data = native.load_json(out / "acs_jsons/ffa.json")
+            self.assertEqual(native.raw_issues(data, case["raw"]["ffa.json"]), [])
+            detail = out / "html_detailed_summaries/standalone_tests_detailed.html"
+            reason = data["test_results"][0]["subtests"][0]["sub_test_result"]["skip_reasons"][0]
+            html = detail.read_text(encoding="utf-8")
+            self.assertIn(reason, html)
+            self.assertIn("Test Case: FFA Compliance Test", html)
+            self.assertRegex(html, r"<td>1</td>\s*<td>Check firmware compatibility")
 
 
 if __name__ == "__main__":

@@ -1061,5 +1061,20 @@
         "FunctionID": 1,
         "Main Readiness Grouping": "boot readiness"
     }
+],
+"catID: 58": [
+    {
+        "Suite": "Standalone",
+        "Description": [
+            "Verify that platforms implementing FF-A support a callee version compatible with FF-A caller version 1.2, as required by EBBR 2.4.0 Section 3.2.2."
+        ],
+        "Test Suite": "FF-A Version Compatibility Test",
+        "specName": "EBBR",
+        "rel Import. to main readiness": "Minor",
+        "Waivable": "yes",
+        "SRS scope": "Required",
+        "FunctionID": 1,
+        "Main Readiness Grouping": "boot readiness"
+    }
 ]
 }

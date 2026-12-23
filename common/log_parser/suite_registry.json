@@ -215,7 +215,8 @@
         "NETWORK-BOOT",
         "RUNTIME-DEV-MAP",
         "RESERVED-MEMORY-MAP",
-        "DTB-ALIGNMENT"
+        "DTB-ALIGNMENT",
+        "FFA"
       ]
     },
     {
@@ -419,6 +420,20 @@
       "schema": "acs-results-schema.json#/definitions/os_tests_suite",
       "detailed_html": "os_tests_detailed.html",
       "summary_html": "os_tests_summary.html"
+    },
+    {
+      "canonical": "FFA",
+      "aliases": ["FFA", "FF-A"],
+      "modes": ["DT"],
+      "requirement_key": "FFA",
+      "requirements": {"DT": "M"},
+      "waiver_suite": "Standalone",
+      "logs_to_json": "standalone_tests/logs_to_json.py",
+      "json_to_html": "standalone_tests/json_to_html.py",
+      "json_output": "ffa.json",
+      "schema": "acs-results-schema.json#/definitions/raw_standalone_suite",
+      "detailed_html": "standalone_tests_detailed.html",
+      "summary_html": "standalone_tests_summary.html"
     }
   ],
   "standalone": {
@@ -625,6 +640,12 @@
         "inputs": [
           {"name": "os_logs", "root": "os_logs", "candidates": ["."], "kind": "directory", "required": true},
           {"name": "post_script", "root": "results", "candidates": ["post-script/post-script.log"], "supporting": true}
+        ]
+      },
+      "FFA": {
+        "handler": "standalone_single",
+        "inputs": [
+          {"name": "log", "root": "results", "candidates": ["uefi_dump/FfaComplianceTest.log"], "required": true}
         ]
       }
     }
