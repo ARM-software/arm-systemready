@@ -50,6 +50,10 @@ else
     echo "ERROR: Unable to create the app_output results directory."
 endif
 
+# The PCIe audit is automatic for presets, not a selectable Custom suite.
+if "%config_enabled_for_automation_run%" == "true" then
+    goto Done
+endif
 cd FS%s:\acs_results_template\acs_results
 if not exist uefi_dump then
     mkdir uefi_dump

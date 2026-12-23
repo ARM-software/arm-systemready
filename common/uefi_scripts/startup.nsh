@@ -45,12 +45,12 @@ for %y in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then
             FS%y:\acs_tests\bbr\SCT\Stallforkey.efi 10
             if %lasterror% == 0 then
                 FS%y:\acs_tests\parser\parser.nsh
-                FS%y:\acs_tests\parser\Parser.efi -automation
-                goto DoneParser
-            else
-                FS%y:\acs_tests\parser\Parser.efi -automation
-                goto DoneParser
             endif
+            FS%y:\acs_tests\parser\Parser.efi -automation
+            if not %lasterror% == 0 then
+                exit /b %lasterror%
+            endif
+            goto DoneParser
         else
               echo "Config file not found at acs_tests/config/acs_run_config.ini"
         endif
@@ -123,6 +123,9 @@ endfor
 :DoneStandaloneUefi
 
 # Run the BSA test
+if "%config_enabled_for_automation_run%" == "false" and "%run_vbsa%" == "true" then
+    goto Donebsa
+endif
 for %j in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then
     if exist FS%j:\acs_tests\bsa\bsa.nsh then
         echo " "
@@ -143,6 +146,9 @@ endfor
 :Donebsa
 
 # Run the VBSA test
+if not "%run_vbsa%" == "true" then
+    goto Donevbsa
+endif
 for %v in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then
     if exist FS%v:\acs_tests\vbsa\vbsa.nsh then
         echo " "
@@ -151,9 +157,7 @@ for %v in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then
             echo "config_enabled_for_automation_run variable does not exist"
             goto Donevbsa
         endif
-        if "%config_enabled_for_automation_run%" == "true" then
-            FS%v:\acs_tests\vbsa\vbsa.nsh true
-        endif
+        FS%v:\acs_tests\vbsa\vbsa.nsh %config_enabled_for_automation_run%
         goto Donevbsa
     endif
 endfor
@@ -171,6 +175,10 @@ for %z in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then
         if "%config_enabled_for_automation_run%" == "true" then
             FS%z:\acs_tests\bsa\sbsa\sbsa.nsh true
         else
+            if "%server_run%" == "true" then
+                FS%z:\acs_tests\bsa\sbsa\sbsa.nsh false
+                goto Donesbsa
+            endif
             echo "****** SBSA is disabled by default please enable in acs_tests\config\acs_run_config.ini ********"
         endif
         goto Donesbsa

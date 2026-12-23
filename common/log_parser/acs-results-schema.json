@@ -78,6 +78,23 @@
   "allOf": [
     {
       "if": {
+        "properties": {"Suite_Name: acs_info": {
+          "properties": {"ACS Results Summary": {"$ref": "#/definitions/profiled_pass"}}
+        }}
+      },
+      "then": {
+        "$comment": "A profiled pass needs a test_results entry or a Standalone test case, not just metadata or totals.",
+        "not": {
+          "properties": {
+            "Suite_Name: acs_info": true,
+            "Suite_Name: Standalone": {"items": {"not": {"required": ["Test_case"]}}}
+          },
+          "additionalProperties": {"properties": {"test_results": {"maxItems": 0}}}
+        }
+      }
+    },
+    {
+      "if": {
         "properties": {
           "Suite_Name: acs_info": {
             "properties": {
@@ -1675,11 +1692,14 @@
       ],
       "additionalProperties": false
     },
+    "profiled_pass": {
+      "required": ["Run profile", "Overall Compliance Result"],
+      "properties": {"Overall Compliance Result": {"pattern": "^Compliant\\b"}}
+    },
     "acs_results_summary": {
       "type": "object",
       "required": [
         "Band",
-        "BBSR compliance results",
         "Date",
         "Overall Compliance Result"
       ],
@@ -1687,6 +1707,7 @@
         "Band": {
           "type": "string"
         },
+        "Run profile": {"enum": ["default", "server", "virtual", "custom", "automated", "embedded"]},
         "BBSR compliance results": {
           "type": "string"
         },
@@ -1814,7 +1835,17 @@
           "type": "string"
         }
       },
+      "if": {"required": ["Run profile"]},
+      "then": {"properties": {"Band": {"not": {"const": "SystemReady Devicetree band"}}}},
+      "else": {"required": ["BBSR compliance results"]},
       "allOf": [
+        {
+          "if": {"$ref": "#/definitions/profiled_pass"},
+          "then": {
+            "$comment": "For filtered reports one suite verdict is enough; aggregate extension verdicts do not count.",
+            "not": {"propertyNames": {"not": {"pattern": "^Suite_Name: "}}}
+          }
+        },
         {
           "if": {
             "properties": {
@@ -1878,6 +1909,7 @@
                 "const": "SystemReady band"
               }
             },
+            "not": {"required": ["Run profile"]},
             "required": [
               "Band"
             ]

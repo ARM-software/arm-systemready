@@ -34,14 +34,28 @@ fi
 # Add the YOCTO_FLAG variable
 YOCTO_FLAG="/mnt/yocto_image.flag"
 
+run_config=
 if [ ! -f "$YOCTO_FLAG" ]; then
-  # Parse config file
-  automation_enabled="`python3 /mnt/acs_tests/parser/Parser.py -automation`"
-  if [ "$automation_enabled" == "True" ]; then
-    bbsr_fwts_enabled="`python3 /mnt/acs_tests/parser/Parser.py -automation_bbsr_fwts_run`"
-    bbsr_tpm_enabled="`python3 /mnt/acs_tests/parser/Parser.py -automation_bbsr_tpm_run`"
-  fi
+  # Only attach a profile to the secure boot if that profile selected BBSR.
+  # The dedicated BBSR menu remains usable independently of the run presets.
+  run_plan=$(python3 /mnt/acs_tests/parser/Parser.py --run-plan) || exit 1
+  case " $run_plan " in
+    *" BBSR-SCT "*|*" BBSR-FWTS "*|*" BBSR-TPM "*) run_config=/mnt/acs_tests/config/acs_run_config.ini ;;
+  esac
+  case "${run_plan%% *}" in
+    custom) custom_run=True ;;
+    legacy) custom_run=$(python3 /mnt/acs_tests/parser/Parser.py -automation) ;;
+    *) custom_run=False ;;
+  esac
 fi
+
+bbsr_enabled() {
+  [ "$custom_run" = True ] || return 0
+  case " $run_plan " in
+    *" $1 "*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
 
 # give linux time to finish initializing disks
 sleep 5
@@ -73,7 +87,7 @@ if [ -f  /bin/bbsr_fwts_tests.ini ]; then
     echo "SystemReady devicetree band ACS v3.1.3" > $RESULTS_DIR/bbsr/fwts/FWTSResults.log
     fwts `echo $test_list` -f -r stdout >> $RESULTS_DIR/bbsr/fwts/FWTSResults.log
   else
-    if [ "$automation_enabled" == "True" ] && [ "$bbsr_fwts_enabled" == "False" ]; then
+    if ! bbsr_enabled BBSR-FWTS; then
       echo "**************BBSR FWTS disabled in config file*******************"
     else
         echo "Test Executed are $test_list"
@@ -87,7 +101,7 @@ if [ -f  /bin/bbsr_fwts_tests.ini ]; then
 fi
 
 # TPM2 tests execution
-if [ -f "$YOCTO_FLAG" ] || [ "$automation_enabled" == "False" ] || { [ "$automation_enabled" == "True" ] && [ "$bbsr_tpm_enabled" == "True" ]; }; then
+if [ -f "$YOCTO_FLAG" ] || bbsr_enabled BBSR-TPM; then
   mkdir -p $RESULTS_DIR/bbsr/tpm2
   if [ -f /sys/kernel/security/tpm0/binary_bios_measurements ]; then
     echo "TPM2: dumping PCRs and event log"
@@ -151,7 +165,7 @@ if [ -d "$RESULTS_DIR" ]; then
   if [ -d "$RESULTS_DIR/acs_summary" ]; then
       rm -r $RESULTS_DIR/acs_summary
   fi
-  /usr/bin/log_parser/main_log_parser.sh $RESULTS_DIR /mnt/acs_tests/config/acs_config.txt /mnt/acs_tests/config/system_config.txt /mnt/acs_tests/config/acs_waiver.json
+  /usr/bin/log_parser/main_log_parser.sh "$RESULTS_DIR" /mnt/acs_tests/config/acs_config.txt /mnt/acs_tests/config/system_config.txt /mnt/acs_tests/config/acs_waiver.json ${run_config:+"$run_config"}
   # Creating config directory in the results (secure flow)
   mkdir -p "$RESULTS_DIR/acs_summary/config"
   # Copy waiver and system config into results
@@ -161,7 +175,8 @@ if [ -d "$RESULTS_DIR" ]; then
   if [ -f /mnt/acs_tests/config/system_config.txt ]; then
     cp /mnt/acs_tests/config/system_config.txt "$RESULTS_DIR/acs_summary/config/"
   fi
-  if [ -f /mnt/acs_tests/config/acs_run_config.ini ]; then
+  # SR's parser archives the INI it actually used. A manual BBSR boot may have no profile.
+  if [ -f "$YOCTO_FLAG" ] && [ -f /mnt/acs_tests/config/acs_run_config.ini ]; then
     cp /mnt/acs_tests/config/acs_run_config.ini "$RESULTS_DIR/acs_summary/config/"
   fi
   # Copying systemready-commit.log into result directory

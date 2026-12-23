@@ -368,6 +368,11 @@ body.acs-report-ui[data-acs-report-kind="acs-summary"] .acs-overview-source {
 .acs-overview-meta-item dd { margin: 0; }
 .acs-overview-meta-item dt { font-weight: 800; }
 .acs-overview-meta-item dd { min-width: 0; overflow-wrap: anywhere; }
+.acs-overview-run-profile {
+    color: var(--acs-text);
+    font-size: 12.5px;
+}
+.acs-overview-run-profile dt::after { content: ":"; }
 .acs-overview-heading-meta {
     display: flex;
     flex: 0 1 auto;
@@ -3663,6 +3668,9 @@ REPORT_JS = r"""
             metaEntries.forEach(function (entry) {
                 var item = document.createElement("div");
                 item.className = "acs-overview-meta-item";
+                if (entry.label.toLowerCase() === "run profile") {
+                    item.classList.add("acs-overview-run-profile");
+                }
                 var term = document.createElement("dt");
                 if (entry.labelCell) {
                     cloneCellContents(entry.labelCell, term);
