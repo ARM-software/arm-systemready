@@ -16,6 +16,7 @@
 
 import configparser
 import argparse
+import re
 from pathlib import Path
 import sys
 
@@ -182,6 +183,80 @@ def check_section_enable(config, section, enabled_key):
     enabled = config.getboolean(section, enabled_key, fallback=False)
     return enabled
 
+
+DT_OPTIONS = {
+    "AUTOMATION": {"custom_run", "custom_run_flag"},
+    "SCT": {"automation_sct_run", "sct_sequence_file"},
+    "BSA": {"automation_bsa_run", "bsa_modules", "bsa_level", "bsa_select_rules",
+            "bsa_skip_rules", "bsa_verbose"},
+    "PFDI": {"automation_pfdi_run"},
+    "POST_SCRIPTS": {"automation_post_scripts_run"},
+}
+
+
+def read_dt_config(path):
+    """Read the editor's ASCII or UTF-16LE file with the same limits as Parser.efi."""
+    with Path(path).open("rb") as stream:
+        data = stream.read(65537)
+    if len(data) > 65536:
+        raise ValueError("configuration exceeds 64 KiB")
+    encoding = "utf-16" if data.startswith(b"\xff\xfe") else "utf-8-sig"
+    text = data.decode(encoding).replace("\r\n", "\n")
+    if re.search(r"[^\t\n -~]", text):
+        raise ValueError("unsupported characters in DT configuration")
+
+    config = configparser.ConfigParser(interpolation=None, delimiters=("=",), default_section="")
+    config.SECTCRE = re.compile(r"\[(?P<header>[^]]+)\]$")
+    # The firmware accepts one key/value per line and trims surrounding whitespace.
+    config.read_string("\n".join(line.strip() for line in text.split("\n")))
+    if any(
+        section not in DT_OPTIONS or set(config[section]) - DT_OPTIONS[section]
+        for section in config.sections()
+    ):
+        raise ValueError("unknown DT section or setting")
+    return config
+
+
+def dt_linux_settings(config):
+    """Return the two Linux switches followed by validated BSA arguments."""
+    automation = config["AUTOMATION"]
+    legacy = "custom_run_flag" in automation
+    if legacy and "custom_run" in automation:
+        raise ValueError("duplicate custom run setting")
+    true, false = ("1", "0") if legacy else ("true", "false")
+
+    def enabled(section, key):
+        value = config.get(section, key, fallback=false).lower()
+        if value not in (true, false):
+            raise ValueError(f"{key} must be {true} or {false}")
+        return value == true
+
+    master = "custom_run_flag" if legacy else "custom_run"
+    if master not in automation:
+        raise ValueError("missing custom_run")
+    selected = {section: enabled(section, f"automation_{section.lower()}_run")
+                for section in DT_OPTIONS if section != "AUTOMATION"}
+    if not enabled("AUTOMATION", master):
+        return ["true", "true"]
+
+    settings = [str(selected["BSA"]).lower(), str(selected["POST_SCRIPTS"]).lower()]
+    if selected["BSA"]:
+        # The Linux BSA application has no module filter.
+        rules = r"B_[A-Za-z0-9_]+(?:,B_[A-Za-z0-9_]+)*"
+        for key, flag, pattern in (("bsa_level", "-l", "1"),
+                                   ("bsa_select_rules", "-r", rules),
+                                   ("bsa_skip_rules", "--skip", rules),
+                                   ("bsa_verbose", "-v", "[1-5]")):
+            value = config.get("BSA", key, fallback="")
+            if not value:
+                continue
+            if len(value) > 255 or not re.fullmatch(pattern, value):
+                print(f"Invalid {key}. Using the BSA default for this option.", file=sys.stderr)
+                continue
+            settings.extend((flag, value))
+    return settings
+
+
 def main():
     parser = argparse.ArgumentParser(description='Config parser')
     parser.add_argument('-bsa', action='store_true', help='Process BSA section')
@@ -190,6 +265,7 @@ def main():
     parser.add_argument('-fwts', action='store_true', help='Process FWTS section')
     parser.add_argument('-automation', action='store_true', help='Process generic section')
 
+    parser.add_argument('--dt', metavar='FILE', help='Read DT Linux suite switches and BSA arguments')
     parser.add_argument('--run-plan', action='store_true', help='Print the platform and effective suite selection')
     parser.add_argument('-automation_bsa_run', action='store_true', help='Check if BSA is enabled')
     parser.add_argument('-automation_sbsa_run', action='store_true', help='Check if SBSA is enabled')
@@ -202,6 +278,14 @@ def main():
     parser.add_argument('-sbmr_level', action='store_true', help='Get SBMR ACS level')
 
     args = parser.parse_args()
+
+    if args.dt:
+        try:
+            print(*dt_linux_settings(read_dt_config(args.dt)))
+        except (OSError, ValueError, KeyError, configparser.Error) as exc:
+            print(f"Invalid DT config ({exc}). Running default configuration.", file=sys.stderr)
+            print("true true")
+        return
 
     config = read_config(args.config)
     if config is None:

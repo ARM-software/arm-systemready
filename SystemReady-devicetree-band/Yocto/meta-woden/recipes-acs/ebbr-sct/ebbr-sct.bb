@@ -176,7 +176,15 @@ do_install() {
     install -d ${D}/bbr/SCT
     cd ${S}/edk2-test
     cp -r Build/bbrSct/${UEFI_BUILD_MODE}_${UEFI_TOOLCHAIN}/SctPackage${EDK2_ARCH}/${EDK2_ARCH}/* ${D}/bbr/SCT/
-    cp ${S}/bbr-acs/ebbr/config/EBBRStartup.nsh ${D}/bbr/SctStartup.nsh
+    # Only the fresh run selects a sequence. SCT continues its own saved
+    # state on reset.
+    sed '/^[[:space:]]*Sct -s EBBR\.seq[[:space:]]*$/c\
+                    if "%dt_sequence%" == "EBBR_manual.seq" then\
+                        Sct -s EBBR_manual.seq\
+                    else\
+                        Sct -s EBBR.seq\
+                    endif' ${S}/bbr-acs/ebbr/config/EBBRStartup.nsh > ${D}/bbr/SctStartup.nsh
+    grep -Fq 'Sct -s EBBR_manual.seq' ${D}/bbr/SctStartup.nsh || bbfatal "Missing EBBR sequence selection"
     cp ${S}/bbr-acs/ebbr/config/EBBR_manual.seq ${D}/bbr/SCT/Sequence/EBBR_manual.seq
     cp ${S}/bbr-acs/ebbr/config/EBBR.seq ${D}/bbr/SCT/Sequence/EBBR.seq
     cp SctPkg/UEFI/EfiCompliant_EBBR.ini ${D}/bbr/SCT/Dependency/EfiCompliantBBTest/EfiCompliant.ini

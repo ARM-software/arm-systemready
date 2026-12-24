@@ -136,11 +136,14 @@ copy_recipes()
 
     # copy .nsh files to meta-woden/recipes-acs/bootfs-files/files
     COMMON_DIR_PATH=`git rev-parse --show-toplevel`"/common"
-    mkdir $TOP_DIR/meta-woden/recipes-acs/bootfs-files/files
+    mkdir -p "$TOP_DIR/meta-woden/recipes-acs/shell-app/files"
+    cp "$COMMON_DIR_PATH/parser/Parser_app.c" "$COMMON_DIR_PATH/parser/Parser.inf" "$TOP_DIR/meta-woden/recipes-acs/shell-app/files/"
+    cp "$COMMON_DIR_PATH/parser/Parser.py" "$TOP_DIR/meta-woden/recipes-acs/install-files/files/"
+    mkdir -p $TOP_DIR/meta-woden/recipes-acs/bootfs-files/files
     cp $COMMON_DIR_PATH/uefi_scripts/*.nsh $TOP_DIR/meta-woden/recipes-acs/bootfs-files/files/.
     mv $TOP_DIR/meta-woden/recipes-acs/bootfs-files/files/startup_dt.nsh $TOP_DIR/meta-woden/recipes-acs/bootfs-files/files/startup.nsh
     mv $TOP_DIR/meta-woden/recipes-acs/bootfs-files/files/standalone_uefi_dt.nsh $TOP_DIR/meta-woden/recipes-acs/bootfs-files/files/standalone_uefi.nsh
-    cp $COMMON_DIR_PATH/config/*.txt $TOP_DIR/meta-woden/recipes-acs/bootfs-files/files/.
+    cp "$COMMON_DIR_PATH/config/acs_run_config_dt.ini" $COMMON_DIR_PATH/config/*.txt $TOP_DIR/meta-woden/recipes-acs/bootfs-files/files/.
 
     echo "SystemReady DT ACS" >> "$SYSTEMREADY_COMMIT_LOG"
     echo "    URL(systemready-acs) = $(git remote get-url origin)" >> "$SYSTEMREADY_COMMIT_LOG"

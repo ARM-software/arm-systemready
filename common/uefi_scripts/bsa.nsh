@@ -77,9 +77,12 @@ if exist FS%i:\acs_tests\bsa\Bsa.efi then
     endif
 :BsaRun
     if exist FS%i:\acs_tests\bsa\bsa_dt.flag then
-       #Executing for BSA SystemReady-devicetree-band. Execute only OS tests
-       echo "BSA Command: Bsa.efi -os -dtb BsaDevTree.dtb -skip-dp-nic-ms -el1skiptrap cntpct -f BsaTempResults.log"
-       FS%i:\acs_tests\bsa\Bsa.efi -os -dtb BsaDevTree.dtb -skip-dp-nic-ms -el1skiptrap cntpct -f BsaTempResults.log
+        # A manual invocation must not inherit a previous automation selection.
+        if not "%1" == "dt" then
+            set -v dt_bsa_args " "
+        endif
+        echo "BSA Command: Bsa.efi %dt_bsa_args% -os -dtb BsaDevTree.dtb -skip-dp-nic-ms -el1skiptrap cntpct -f BsaTempResults.log"
+        FS%i:\acs_tests\bsa\Bsa.efi %dt_bsa_args% -os -dtb BsaDevTree.dtb -skip-dp-nic-ms -el1skiptrap cntpct -f BsaTempResults.log
     else
         if "%1" == "false" then
             echo  "BSA Command: Bsa.efi -skip-dp-nic-ms -f BsaTempResults.log"

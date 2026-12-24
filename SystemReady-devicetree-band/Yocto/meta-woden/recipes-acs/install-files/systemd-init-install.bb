@@ -5,6 +5,7 @@ SYSTEMD_AUTO_ENABLE = "enable"
 SYSTEMD_SERVICE:${PN} = "acs_run-before-login-prompt.service"
 
 SRC_URI:append = " file://acs_run-before-login-prompt.service \
+                   file://Parser.py \
                    file://init.sh \
                    file://negative_capsule_generation.sh \
                    file://secure_init.sh \
@@ -25,12 +26,13 @@ SRC_URI:append = " file://acs_run-before-login-prompt.service \
                  "
 
 FILES:${PN} += "${systemd_unitdir}/system"
-RDEPENDS:${PN} += "bash"
+RDEPENDS:${PN} += "bash python3-core"
 
 do_install:append() {
   echo "S is ${S}"
   install -d ${D}${systemd_unitdir}/system
   install -d ${D}${bindir}
+  install -m 0644 ${WORKDIR}/Parser.py ${D}${bindir}/
   install -m 0770 ${WORKDIR}/init.sh                             ${D}${bindir}
   install -m 0770 ${WORKDIR}/negative_capsule_generation.sh      ${D}${bindir}
   install -m 0770 ${WORKDIR}/../../ebbr-sct/1.0/bbr-acs/ebbr/config/ir_bbr_fwts_tests.ini ${D}${bindir}

@@ -10,6 +10,7 @@ SRC_URI = " file://bsa.nsh \
             file://pfdi.nsh \
             file://debug_dump.nsh \
             file://standalone_uefi.nsh \
+            file://acs_run_config_dt.ini \
             file://startup.nsh \
             file://pingtest.nsh \
             file://https_boot.nsh \
@@ -34,7 +35,7 @@ do_deploy() {
    cp pfdi.nsh ${DEPLOYDIR}/
    cp debug_dump.nsh ${DEPLOYDIR}/
    cp standalone_uefi.nsh ${DEPLOYDIR}/
-   cp startup.nsh ${DEPLOYDIR}/
+   cp acs_run_config_dt.ini startup.nsh ${DEPLOYDIR}/
    cp pingtest.nsh ${DEPLOYDIR}/
    cp https_boot.nsh ${DEPLOYDIR}/
    cp capsule_update.nsh ${DEPLOYDIR}/

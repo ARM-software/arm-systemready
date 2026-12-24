@@ -53,6 +53,8 @@ IMAGE_EFI_BOOT_FILES += "Bsa.efi;acs_tests/bsa/Bsa.efi \
                          UefiDump.efi;acs_tests/app/UefiDump.efi \
                          FfaComplianceTest.efi;acs_tests/app/FfaComplianceTest.efi \
                          Shell.efi;EFI/BOOT/Shell.efi \
+                         Parser.efi;EFI/BOOT/Parser.efi \
+                         acs_run_config_dt.ini;acs_tests/config/acs_run_config_dt.ini \
 "
 SYSTEMREADY_COMMIT_LOG ?= "${TOPDIR}/../recipes-acs/bootfs-files/files/systemready-commit.log"
 
@@ -73,6 +75,7 @@ do_sign_images() {
     sbsign --key $TEST_DB1_KEY --cert $TEST_DB1_CRT DO_SIGN/acs_tests/bsa/Bsa.efi --output DO_SIGN/acs_tests/bsa/Bsa.efi
     sbsign --key $TEST_DB1_KEY --cert $TEST_DB1_CRT DO_SIGN/acs_tests/pfdi/pfdi.efi --output DO_SIGN/acs_tests/pfdi/pfdi.efi
     sbsign --key $TEST_DB1_KEY --cert $TEST_DB1_CRT DO_SIGN/EFI/BOOT/Shell.efi --output DO_SIGN/EFI/BOOT/Shell.efi
+    sbsign --key $TEST_DB1_KEY --cert $TEST_DB1_CRT DO_SIGN/EFI/BOOT/Parser.efi --output DO_SIGN/EFI/BOOT/Parser.efi
     sbsign --key $TEST_DB1_KEY --cert $TEST_DB1_CRT DO_SIGN/EFI/BOOT/bootaa64.efi --output DO_SIGN/EFI/BOOT/bootaa64.efi
     sbsign --key $TEST_DB1_KEY --cert $TEST_DB1_CRT DO_SIGN/acs_tests/app/CapsuleApp.efi --output DO_SIGN/acs_tests/app/CapsuleApp.efi
     sbsign --key $TEST_DB1_KEY --cert $TEST_DB1_CRT DO_SIGN/acs_tests/app/UpdateVars.efi --output DO_SIGN/acs_tests/app/UpdateVars.efi

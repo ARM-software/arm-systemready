@@ -115,16 +115,48 @@ for %b in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then
     endif
 endfor
 
-# Run the SCT test
-for %i in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then
-    if exist FS%i:\acs_tests\bbr\SctStartup.nsh then
-        echo " "
-        echo "Running SCT test"
-        FS%i:\acs_tests\bbr\SctStartup.nsh %1
-        goto DoneSCT
+# Use the saved DT settings on every normal boot, including interrupted runs.
+for %v in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then
+    if exist FS%v:\yocto_image.flag and exist FS%v:\Image then
+        FS%v:
+        cd FS%v:\
+        goto DtConfig
     endif
 endfor
-:DoneSCT
+echo "DT boot partition not found."
+exit /b 1
+
+:DtConfig
+if exist \acs_tests\config\acs_run_config_dt.ini and exist \acs_tests\bbr\SCT\StallForKey.efi then
+    echo "Config File content"
+    \EFI\BOOT\Parser.efi -dt-view
+    echo "Press any key to open the DT config menu."
+    echo "If no key is pressed, the saved configuration is used."
+    \acs_tests\bbr\SCT\StallForKey.efi 10
+    if %lasterror% == 0 then
+        \EFI\BOOT\Parser.efi -dt-menu
+    endif
+    echo " "
+endif
+\EFI\BOOT\Parser.efi -dt
+if not %lasterror% == 0 then
+    echo "Unable to load the DT configuration. Check Parser.efi."
+    exit /b 1
+endif
+
+# Run the SCT test
+if "%dt_sct%" == "false" then
+    echo "SCT is disabled in acs_run_config_dt.ini."
+else
+    if exist \acs_tests\bbr\SctStartup.nsh then
+        if not exist \acs_tests\bbr\SCT\Sequence\%dt_sequence% then
+            echo "SCT sequence missing: %dt_sequence%"
+            exit /b 1
+        endif
+        echo "Running SCT test"
+        \acs_tests\bbr\SctStartup.nsh %1
+    endif
+endif
 
 # Run the DebugDump 
 for %p in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then
@@ -149,17 +181,25 @@ endfor
 :DoneStandaloneUefi
 
 # Run the BSA test
+if "%dt_bsa%" == "false" then
+    echo "BSA is disabled in acs_run_config_dt.ini."
+    goto Donebsa
+endif
 for %j in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then
     if exist FS%j:\acs_tests\bsa\bsa.nsh then
         echo " "
         echo "Running BSA test"
-        FS%j:\acs_tests\bsa\bsa.nsh
+        FS%j:\acs_tests\bsa\bsa.nsh dt
         goto Donebsa
     endif
 endfor
 :Donebsa
 
 # Run the PFDI test
+if "%dt_pfdi%" == "false" then
+    echo "PFDI is disabled in acs_run_config_dt.ini."
+    goto Donepfdi
+endif
 for %k in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 then
     if exist FS%k:\acs_tests\pfdi\pfdi.nsh then
         echo " "
