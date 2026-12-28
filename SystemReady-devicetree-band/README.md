@@ -8,6 +8,7 @@
 - [Image Directory Structure](#image-directory-structure)
 - [Details and Functionalities of the Image](#details-and-functionalities-of-the-image)
   - [Grub Menu & Compliance Run](#grub-menu--compliance-run)
+  - [ACS configuration files](#acs-configuration-files)
   - [Log Parser scripts](#log-parser-scripts)
     - [Standard Formatted Result](#standard-formatted-result)
     - [Waiver application process](#waiver-application-process)
@@ -119,6 +120,7 @@ This image comprises of 2 FAT file system partition recognized by UEFI: <br />
 ├── EFI
 │   └── BOOT
 │       ├── Shell.efi
+│       ├── Parser.efi
 │       ├── bbsr_startup.nsh
 │       ├── bootaa64.efi
 │       ├── grub.cfg
@@ -157,6 +159,7 @@ This image comprises of 2 FAT file system partition recognized by UEFI: <br />
 │   │   ├── pfdi.nsh
 │   ├── config
 │   │   ├── acs_config.txt
+│   │   ├── acs_run_config_dt.ini
 │   │   └── system_config.txt
 │   └── debug
 │       ├── debug_dump.nsh
@@ -172,6 +175,7 @@ This image comprises of 2 FAT file system partition recognized by UEFI: <br />
 ```
 - EFI/BOOT contains the uefi automation startup scripts and grub related files
   - Shell.efi - uefi shell executable
+  - `Parser.efi` reads the DT configuration and opens the UEFI configuration menu.
   - bbsr_startup.nsh - bbsr uefi test startup file
   - bootaa64.efi - grub executable
   - grub.cfg - grub config file
@@ -184,7 +188,7 @@ This image comprises of 2 FAT file system partition recognized by UEFI: <br />
   - bbsr-keys contains cryptographic keys for secure boot and testing secure firmware updates
   - bsa directory contains bsa uefi executable for bsa compliance
   - pfdi directory contains pfdi uefi executable for pfdi compliance
-  - config directory contains system, acs related config files
+  - `config/` contains the [ACS configuration files](#acs-configuration-files).
   - debug directory contains script to gather debug information
   - debug/pingtest.nsh is uefi script for ping test
 - acs_results_template main resuts directory
@@ -193,6 +197,7 @@ This image comprises of 2 FAT file system partition recognized by UEFI: <br />
   - os-logs Manual os testing log needs to be put in this folder
 - Image - Linux kernel image file, also contains linux test suites and processing scripts
   - /usr/bin/init.sh - linux automation script
+  - `/usr/bin/Parser.py` reads the DT configuration for Linux automation.
   - /usr/bin/secure_init.sh - linux automation script for bbsr
   - /usr/bin/fwts - fwts executable
   - /lib/modules/*/kernel/bsa_acs/bsa_acs.ko  - BSA Linux test kernel module
@@ -245,16 +250,22 @@ incomplete pair is never trusted.
  │ Linux Boot                                    │
  │*bbr/bsa                                       │
  │ BBSR Compliance (Automation)                  │
+ │ SCMI Compliance                               │
 ```
- - **Linux Boot** : This option will boot the ACS Linux kernel and run the default Linux tool (linux debug dump, fwts, linux bsa, linux sbsa (if selected))
+
+ - **Linux Boot** : This option will boot the ACS Linux kernel and run the default Linux tool (linux debug dump, fwts, linux bsa)
    - noacs command line parameter: Edit the Linux Boot grub menu option and add **noacs** at the end of Linux Boot grub menu option, to boot into ACS Linux kernel without running the default Linux test suites.
    - initcall_blacklist=psci_checker command line parameter: Edit the Linux Boot grub menu option and add **initcall_blacklist=psci_checker** to skip default linux psci_checker tool.
  - **bbr/bsa** : This is **default** option and will run the automated compliance
    - UEFI compliance run - SCT, BSA UEFI, PFDI UEFI [Capsule Update](https://github.com/chetan-rathore/arm-systemready/blob/main/docs/Automatic_Capsule_Update_guide.md)
    - Boots to Linux and run Linux compliance run - FWTS, BSA Linux
  - **BBSR Compliance (Automation)** : This option will run the SCT and FWTS tests required for BBSR compliance, perform a Linux secure boot, and, if a TPM is present, evaluate the measured boot log. For the verification steps of BBSR ACS, refer to the [BBSR ACS Verification](../docs/BBSR_ACS_Verification.md).
+ - **SCMI Compliance** runs the SCMI tests separately from DT automation.
 
-### ACS configs file
+### ACS configuration files
+
+- `acs_tests/config/acs_run_config_dt.ini` on `BOOT_ACS` controls SCT, BSA, PFDI and post-scripts. See the [DT run configuration guide](../docs/dt_run_configuration.md) for setup and examples.
+
 - **acs_config.txt**: The file specifies the ARM specification version that the ACS tool suite complies with, and this information is included in the **System_Information** table of the **ACS_Summary.html** report.
 
 - **system_config.txt**: The file is used to collect below system information which is required for **ACS_Summary.html** report, this needs to be manually filled by user.
@@ -343,7 +354,7 @@ Press Ctrl+x to boot the Yocto linux with initcall debug prints enabled.
 Validating the compliance of certain PCIe rules defined in the BSA specification require the PCIe end-point generate specific stimulus during the runtime of the test. Examples of such stimulus are  P2P, PASID, ATC, etc. The tests that requires these stimuli are grouped together in the exerciser module. The exerciser layer is an abstraction layer that enables the integration of hardware capable of generating such stimuli to the test framework.
 The details of the hardware or Verification IP which enable these exerciser tests platform specific and are beyond the scope of this document.
 
-The ACS image does not allow customizations, hence, the exerciser module is not included in the ACS image. To enable exerciser tests for greater coverage of PCIe rules, please refer to [BSA](https://github.com/ARM-software/bsa-acs) Or contact your Arm representative for details.
+The ACS image does not include the exerciser module. For details on enabling exerciser tests for additional PCIe coverage, see [BSA](https://github.com/ARM-software/bsa-acs) or contact your Arm representative.
 
 ## Security Implication
 Arm SystemReady-devicetree band ACS test suite may run at higher privilege level. An attacker may utilize these tests as a means to elevate privilege which can potentially reveal the platform security assets. To prevent the leakage of Secure information, it is strongly recommended that the ACS test suite is run only on development platforms. If it is run on production systems, the system should be scrubbed after running the test suite.
