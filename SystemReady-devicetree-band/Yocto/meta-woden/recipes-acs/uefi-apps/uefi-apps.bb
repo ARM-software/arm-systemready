@@ -3,6 +3,9 @@ DESCRIPTION = "This recipe builds UEFI Applications and deploys CapsuleApp"
 
 require recipes-acs/edk2-firmware/edk2-firmware-rev.bb
 
+FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+SRC_URI += "file://0001-UefiBootManagerLib-handle-missing-DXE-services.patch"
+
 PROVIDES:remove = "virtual/uefi-firmware"
 PROVIDES:remove = "virtual/bootloader"
 
