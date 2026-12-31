@@ -1,0 +1,57 @@
+Subject: [PATCH] MdeModulePkg/UefiBootManagerLib: Handle missing DXE Services
+
+UEFI implementations that do not provide DXE Services, such as
+U-Boot, may encounter a NULL pointer dereference when attempting
+to invoke gDS->Dispatch().
+
+This issue can be triggered by CapsuleApp when expanding a
+short-form hard drive device path referencing an inaccessible
+partition.
+
+Check the availability of DXE Services before invoking the
+dispatcher in BmConnectAllDriversToAllControllers() and
+EfiBootManagerConnectDevicePath().
+
+Preserve controller connection attempts and return EFI_NOT_FOUND
+when device path connection makes no progress and DXE Services
+are unavailable.
+
+Signed-off-by: Sathisha S <sathisha.shivaramappa@arm.com>
+---
+diff --git a/MdeModulePkg/Library/UefiBootManagerLib/BmConnect.c b/MdeModulePkg/Library/UefiBootManagerLib/BmConnect.c
+--- a/MdeModulePkg/Library/UefiBootManagerLib/BmConnect.c
++++ b/MdeModulePkg/Library/UefiBootManagerLib/BmConnect.c
+@@ -2,6 +2,7 @@
+   Library functions which relate with connecting the device.
+ 
+ Copyright (c) 2011 - 2018, Intel Corporation. All rights reserved.<BR>
++Copyright (c) 2026, Arm Limited or its affiliates. All rights reserved.<BR>
+ SPDX-License-Identifier: BSD-2-Clause-Patent
+ 
+ **/
+@@ -51,6 +52,12 @@
+     // If any new driver is dispatched (Status == EFI_SUCCESS) and we will try
+     // the connect again.
+     //
++    // DXE Services are not present on non-PI UEFI implementations.
++    //
++    if (gDS == NULL) {
++      break;
++    }
++
+     Status = gDS->Dispatch ();
+   } while (!EFI_ERROR (Status));
+ }
+@@ -142,10 +149,11 @@
+         // Status == EFI_SUCCESS means a driver was dispatched
+         // Status == EFI_NOT_FOUND means no new drivers were dispatched
+         //
+-        if (CurrentTpl == TPL_APPLICATION) {
++        if ((CurrentTpl == TPL_APPLICATION) && (gDS != NULL)) {
+           Status = gDS->Dispatch ();
+         } else {
+           //
++          // No dispatcher is available without DXE Services or at a higher TPL.
+           // Always return EFI_NOT_FOUND here
+           // to prevent dead loop when control handle is found but connection failded case
+           //
